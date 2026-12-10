@@ -9,6 +9,7 @@ import math, time
 import pygame
 
 import mapdraw
+import osm
 from location import Locator
 from pygame_ghost import draw_floating
 
@@ -23,6 +24,10 @@ class MapScreen:
         self.map_rect = pygame.Rect(0, BAR_H, self.w, self.h - BAR_H - FOOT_H)
         self.view = mapdraw.View(self.map_rect.w, self.map_rect.h)
         self.layers = mapdraw.Layers()
+        self.osm = osm.Tiles()                             # OpenStreetMap detail from the memory card, if there
+        if self.osm.available:
+            self.view.max_zoom = 17
+        self.pending, self.drawn_at = False, 0.0
         f = "Inter,DejaVu Sans"
         self.fonts = {"country": pygame.font.SysFont(f, 17, bold=True), "city": pygame.font.SysFont(f, 15),
                       "ui": pygame.font.SysFont(f, 20), "title": pygame.font.SysFont(f, 24, bold=True),
@@ -166,9 +171,13 @@ class MapScreen:
     # --- drawing ---------------------------------------------------------------------------------
     def draw(self, now):
         s = self.screen
+        if (self.pending and self.osm.changed and not self.gesture
+                and (not self.osm.busy() or now - self.drawn_at > 1.0)):
+            self.osm.changed = False                       # better tiles have arrived: draw again
+            self.dirty = True
         if self.dirty and not self.gesture:
-            mapdraw.render(self.cache, self.view, self.layers, self.fonts)
-            self.dirty = False
+            self.pending = not mapdraw.render(self.cache, self.view, self.layers, self.fonts, self.osm)
+            self.dirty, self.drawn_at = False, time.time()
         if self.gesture:                                   # live preview: shift / scale the cached picture
             dx, dy, factor, c0 = self.transform()
             img = self.cache if factor == 1.0 else pygame.transform.scale_by(self.cache, factor)
@@ -195,10 +204,14 @@ class MapScreen:
             return
         if fix["source"] == "ip":                            # approximate: a soft circle ~25 km across
             r = max(14, int(25000 / (40075000 * math.cos(math.radians(fix["lat"]))) * self.view.scale))
-            ring = pygame.Surface((2 * r, 2 * r), pygame.SRCALPHA)
-            pygame.draw.circle(ring, (*WARN, 50), (r, r), r)
-            pygame.draw.circle(ring, (*WARN, 160), (r, r), r, 2)
-            self.screen.blit(ring, (sx - r, sy - r))
+            area = pygame.Rect(int(sx) - r, int(sy) - r, 2 * r, 2 * r).clip(self.map_rect)
+            if area.w and area.h:                            # only the part on screen (close in it is huge)
+                ring = pygame.Surface(area.size, pygame.SRCALPHA)
+                c = (int(sx) - area.x, int(sy) - area.y)
+                if r < self.map_rect.w // 2:                 # no tint once it is bigger than the screen
+                    pygame.draw.circle(ring, (*WARN, 50), c, r)
+                pygame.draw.circle(ring, (*WARN, 160), c, r, 2)
+                self.screen.blit(ring, area)
         else:
             pulse = 10 + 6 * (1 + math.sin(now * 3))
             pygame.draw.circle(self.screen, ACCENT, (int(sx), int(sy)), int(pulse), 2)

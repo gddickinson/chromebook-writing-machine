@@ -210,3 +210,19 @@ hunspell-{en-gb,en-au,en-ca,en-med,fr,de-de,es} hyphen-{en-us,en-gb,fr,de,es} my
   - Tests: `--screenshot` (18 screens, temporary folder only), in-process touch/pinch/typing, and a hidden cage
     (`offscreen`) for typing, zoom and Esc. wtype sends `-k plus` as text only, so zoom works on the typed + and −.
 - No new packages (python3-pygame, numpy and python3-usb were already installed).
+
+## World map: OpenStreetMap street detail (2026-12-09)
+- From zoom 8 the world map draws **OpenStreetMap** vector tiles (Protomaps basemap, PMTiles format) from the memory card,
+  /media/library/maps: `world-z10.pmtiles` (3.8 GB: towns and roads everywhere), and full street detail (tile zoom 15:
+  every street, building, park, road name and point of interest) for the US: `usa-lower48-z15` (19 GB), `alaska-z15`
+  (1.3 GB), `hawaii-z15` (32 MB). Built from the Protomaps daily planet build of 2026-12-08 with `pmtiles extract`.
+- No new packages: a PMTiles reader (pmtiles.py) and a vector-tile decoder (mvt.py) in plain Python + numpy. Decoding
+  a layer's geometry in one numpy pass made it 4-5x faster than per feature; checked against a plain reference decoder
+  (identical coordinates) and against the `pmtiles tile` command (identical bytes).
+- Tiles decode on a thread; while they load the map shows a coarser tile magnified, then redraws. On the Celeron a new
+  place is complete in 0.2-1.8 s (with a download running), redraws take 0.1-0.5 s, and one session peaks at 178 MB.
+- Zoom now goes to 17 (street level) when the files are there; without the card the map works as before.
+- Found on the way: the "approximate location" circle (25 km) was made as one picture, which at street zoom would need
+  over 4 GB and crashed Python; now only the part on screen is drawn.
+- Large files were fetched straight onto the card on the Chromebook with a temporary copy of the pmtiles tool (in /tmp,
+  removed after), because the MacBook's disk was nearly full.

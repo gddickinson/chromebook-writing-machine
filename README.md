@@ -22,7 +22,7 @@ scripts.
   **offline Wikipedia** (kiwix) in a custom touch-friendly reader.
 - **Ghost Graph**, a touch graphing calculator: functions, polar and parametric curves, inequalities, sliders,
   tracing, roots and turning points, areas, tables, data with curve fits, and sending formulas to a TI-84.
-- **Small extras:** a touch calculator, a TI-84 Plus link, a star chart, a world map, a drawing pad, internet
+- **Small extras:** a touch calculator, a TI-84 Plus link, a star chart, an offline world map (street level, from OpenStreetMap), a drawing pad, internet
   radio, and **Ghost Synth** (ambient generator, drum machine and microphone modes).
 - **Built for the hardware:** the Chromebook top-row keys are remapped (the Search key always goes back to the
   menu), a long press of the power key backs up and shuts down, closing the lid turns the screen off and can
@@ -96,7 +96,7 @@ or a drum machine. The drum machine has 7 synthesised kits, 20 patterns, fills, 
 | `ghost_synth` | pyo + pygame synthesiser: ambient scenes, drum machine, recorder, tuner and hum-to-notes |
 | `ghost_graph` | Graphing calculator: formulas, sliders, tracing, tables, data fits, TI-84 Y= transfer |
 | `ghost_sky` | Offline planetarium |
-| `ghost_map` | Offline world map with GPS |
+| `ghost_map` | Offline world map with GPS: Natural Earth, plus OpenStreetMap vector tiles (PMTiles) from the memory card down to street level |
 | `page_scanner` | Webcam page finder, straightener and OCR (OpenCV + tesseract) |
 | `ti84link` | USB driver and app for the TI-84 Plus |
 | `wiki_reader` | PyQt6 WebEngine reader for offline Wikipedia |

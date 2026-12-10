@@ -99,7 +99,12 @@ Wayland compositor): one app per cage, with no window manager, so pop-up windows
 - `drawpad`: finger painting (~/.local/lib/drawpad; INTERFACE.md). Drawings: ~/writing/drawings (backed up).
 - `world-map`: world map with your location (~/.local/lib/ghost_map; INTERFACE.md). Map data: ~/.local/share/ghost_map
   (Natural Earth: borders, states, rivers, lakes, roads, railways, built-up areas, sea depths, glaciers, shaded terrain,
-  seas, mountains, peaks, airports; about 200 MB of memory while open). GPS on USB, otherwise an estimate from the internet address (ipapi.co, cached in ~/.cache/ghost_map).
+  seas, mountains, peaks, airports; about 200 MB of memory while open).
+  From zoom 8 on: **OpenStreetMap** from the memory card, /media/library/maps/*.pmtiles (Protomaps basemap):
+  world-z10 (3.8 GB: towns and roads everywhere) and full detail for the US (every street, building, park, road name
+  and point of interest): usa-lower48-z15 (19 GB), alaska-z15 (1.3 GB), hawaii-z15 (32 MB). Zooms to street level (17). Tiles load on a thread; the map draws a coarser picture first and
+  sharpens. Without the card it works as before (Natural Earth only, zoom 14 at most).
+  GPS on USB, otherwise an estimate from the internet address (ipapi.co, cached in ~/.cache/ghost_map).
 - `sky`: Sky tonight (~/.local/lib/ghost_sky; INTERFACE.md): the sky above you as a circle (stars to magnitude 6,
   constellations, Milky Way, planets, the Moon's phase, the Sun), −1 h / Now / +1 h / Tonight, tap to name, drag to turn.
   Offline astronomy (checked against Skyfield/JPL: within a few arcminutes, rise and set within 2 min). Star data:

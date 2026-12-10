@@ -56,3 +56,9 @@ on the MacBook (claude_test/acer_chromebook/writing_machine). One line each, new
                            Formulas, polar/parametric, shading, sliders, trace, roots/peaks, area, table, data fits
                            (CSV in ~/writing, TI-84 lists, samples), examples, saves to ~/writing/graphs, To TI-84 (Y1-Y9).
                            menu-sections.sh: new Organise entry g. docs/software.md updated. No new packages.
+    2026-12-09  (MacBook)  World map: OpenStreetMap street detail from the memory card (/media/library/maps/*.pmtiles,
+                           Protomaps basemap; world to tile zoom 10, plus full detail for the US). New in
+                           ~/.local/lib/ghost_map: pmtiles.py, mvt.py, osm.py, osmstyle.py, osmdraw.py, osmlabels.py;
+                           mapdraw.py (switches to OSM from zoom 8, shared label placing), ui.py (redraws as tiles
+                           arrive; zoom to 17; the "approximate" circle no longer crashes when zoomed far in), main.py
+                           (--osm screenshots). docs/software.md and system.md updated. No new packages.

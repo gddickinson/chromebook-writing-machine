@@ -28,6 +28,11 @@ def screenshots(prefix):
              ("alps", {"lat": 46.3, "lon": 9.5, "source": "ip", "place": "test"}, 7.2),
              ("usa", {"lat": 39.0, "lon": -96.0, "source": "ip", "place": "test"}, 4.3),
              ("himalaya", {"lat": 29.5, "lon": 85.0, "source": "ip", "place": "test"}, 5.6)]
+    if os.environ.get("GHOST_MAP_TILES") or "--osm" in sys.argv:   # OpenStreetMap detail (tiles on the card)
+        place = lambda lat, lon: {"lat": lat, "lon": lon, "source": "ip", "place": "test"}
+        shots += [("osm-region", place(39.1, -94.6), 8.4), ("osm-dallas", place(32.78, -96.80), 11.0),
+                  ("osm-downtown", place(32.7795, -96.8010), 15.2), ("osm-houston", place(29.76, -95.37), 13.0),
+                  ("osm-sanantonio", place(29.4241, -98.4936), 16.4), ("osm-chicago", gps, 12.5)]
     for name, fix, zoom in shots:
         m = MapScreen(screen, FakeLocator(fix))
         if fix:
@@ -35,8 +40,14 @@ def screenshots(prefix):
             m.where()
             m.view.scale = 256 * 2 ** zoom; m.view.clamp(); m.dirty = True
         t = time.time(); m.draw(time.time()); took = time.time() - t
+        first = took
+        while m.pending and time.time() - t < 60:          # OpenStreetMap tiles arriving: draw until complete
+            while m.osm.busy():
+                time.sleep(0.05)
+            m.osm.changed, m.dirty = False, True
+            t1 = time.time(); m.draw(time.time()); took = time.time() - t1
         pygame.image.save(screen, f"{prefix}-{name}.png")
-        print(f"{name}: drawn in {took:.2f} s")
+        print(f"{name}: drawn in {took:.2f} s (first picture {first:.2f} s, complete after {time.time() - t:.1f} s)")
 
 
 def main(argv):

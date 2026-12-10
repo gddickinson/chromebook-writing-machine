@@ -43,6 +43,7 @@ class Layers:
 class View:
     def __init__(self, w, h, cx=0.5, cy=0.42, scale=None):
         self.w, self.h = w, h
+        self.max_zoom = 14                             # 17 when OpenStreetMap detail is on the card
         self.cx, self.cy = cx, cy
         self.scale = scale or w * 1.0
 
@@ -51,7 +52,7 @@ class View:
         return math.log2(self.scale / 256)
 
     def clamp(self):
-        self.scale = max(self.w * 0.9, min(self.scale, 256 * 2 ** 14))
+        self.scale = max(self.w * 0.9, min(self.scale, 256 * 2 ** self.max_zoom))
         half_h = self.h / 2 / self.scale
         self.cy = min(max(self.cy, half_h), 1 - half_h) if half_h < 0.5 else 0.5
         self.cx %= 1.0
@@ -162,12 +163,31 @@ def _detail_rings(surface, view, layer, offset, colour, fill=False, width=1, cls
            width=width, min_px=2 if fill else 4)
 
 
-def render(surface, view, layers, fonts):
-    """Order: sea depths, land and the areas on it, terrain shading, then lines and labels (kept crisp)."""
-    surface.fill(SHELF)
-    d = detail(view.zoom)
+OSM_FROM = 8.0                                         # from this zoom, OpenStreetMap tiles (osm.py) if on the card
+ATTRIBUTION = "© OpenStreetMap contributors"
+
+
+def render(surface, view, layers, fonts, osm=None):
+    """Order: sea depths, land and the areas on it, terrain shading, then lines and labels (kept crisp).
+    Returns False while OpenStreetMap tiles are still loading (draw again when osm.changed), else True."""
     x0, _, x1, _ = view.bounds()
     offsets = [o for o in (-1, 0, 1) if x1 >= o and x0 <= o + 1]
+    if osm is not None and osm.available and view.zoom >= OSM_FROM:
+        import osmdraw, osmlabels
+
+        def underlay(s):
+            for o in offsets:
+                _rings(s, view, layers["land_10"], o, fill=LAND)
+        entries, complete = osmdraw.render(surface, view, osm, layers.relief, underlay)
+        img = osmlabels.haloed(ATTRIBUTION, fonts["peak"], STATE_LABEL, 0)    # the credit OpenStreetMap asks for
+        r = img.get_rect(bottomleft=(6, view.h - 3))
+        taken = [r.inflate(8, 4)]
+        taken += osmlabels.labels(surface, view, entries, fonts)
+        labels(surface, view, layers, fonts, offsets, taken)
+        surface.blit(img, r)
+        return complete
+    surface.fill(SHELF)
+    d = detail(view.zoom)
     z = view.zoom
     for o in offsets:
         for name, colour in DEPTHS:
@@ -198,6 +218,7 @@ def render(surface, view, layers, fonts):
             _rings(surface, view, layers[d["states"]], o, line=STATE, min_px=3)
         _rings(surface, view, layers[d["land"]], o, line=BORDER, min_px=3)
     labels(surface, view, layers, fonts, offsets)
+    return True
 
 
 _TEXT = {}                                            # rendered label images, reused between redraws
@@ -213,27 +234,35 @@ def text_image(text, font, colour):
     return img
 
 
-def labels(surface, view, layers, fonts, offsets):
-    """Country names, then cities by importance, skipping any that would overlap."""
-    taken, z = [], view.zoom
+def put(surface, view, taken, text, x, y, font, colour, dot=None, icon=None):
+    """Draw one label unless it would overlap one already drawn (taken: list of Rects) or leave the screen."""
+    img = text_image(text, font, colour)
+    r = img.get_rect(midbottom=(x, y - 5)) if dot or icon else img.get_rect(center=(x, y))
+    if r.left < 2 or r.right > view.w - 2 or r.top < 2 or r.bottom > view.h - 2:
+        return False                                  # only labels that fit entirely on screen
+    if r.inflate(8, 4).collidelist(taken) >= 0:          # overlap test in C: much quicker than a Python loop
+        return False
+    taken.append(r)
+    if dot:
+        pygame.draw.circle(surface, dot, (int(x), int(y)), 3)
+    if icon == "peak":
+        pygame.draw.polygon(surface, colour, [(x, y - 4), (x - 4, y + 3), (x + 4, y + 3)])
+    elif icon == "plane":                              # a tiny aeroplane: body, wings, tail
+        pygame.draw.line(surface, colour, (x, y - 5), (x, y + 5), 2)
+        pygame.draw.line(surface, colour, (x - 5, y), (x + 5, y), 2)
+        pygame.draw.line(surface, colour, (x - 3, y + 4), (x + 3, y + 4), 1)
+    surface.blit(img, r)
+    return True
+
+
+def labels(surface, view, layers, fonts, offsets, taken=None):
+    """Country names, then cities by importance, skipping any that would overlap. With `taken` (OpenStreetMap
+    labels already drawn), only mountain ranges, deserts, peaks and airports are added."""
+    osm = taken is not None
+    taken, z = taken if osm else [], view.zoom
 
     def place(text, x, y, font, colour, dot=None, icon=None):
-        img = text_image(text, font, colour)
-        r = img.get_rect(midbottom=(x, y - 5)) if dot or icon else img.get_rect(center=(x, y))
-        if r.left < 2 or r.right > view.w - 2 or r.top < 2 or r.bottom > view.h - 2:
-            return                                    # only labels that fit entirely on screen
-        if r.inflate(8, 4).collidelist(taken) >= 0:      # overlap test in C: much quicker than a Python loop
-            return
-        taken.append(r)
-        if dot:
-            pygame.draw.circle(surface, dot, (int(x), int(y)), 3)
-        if icon == "peak":
-            pygame.draw.polygon(surface, colour, [(x, y - 4), (x - 4, y + 3), (x + 4, y + 3)])
-        elif icon == "plane":                          # a tiny aeroplane: body, wings, tail
-            pygame.draw.line(surface, colour, (x, y - 5), (x, y + 5), 2)
-            pygame.draw.line(surface, colour, (x - 5, y), (x + 5, y), 2)
-            pygame.draw.line(surface, colour, (x - 3, y + 4), (x + 3, y + 4), 1)
-        surface.blit(img, r)
+        put(surface, view, taken, text, x, y, font, colour, dot, icon)
 
     lb = layers["labels"]
 
@@ -253,6 +282,9 @@ def labels(surface, view, layers, fonts, offsets):
                 place(name, float(sx[i]), float(sy[i]), fonts.get(font[k], fonts["city"]), colour[k],
                       icon={3: "peak", 4: "plane"}.get(k))
 
+    if osm:
+        extra([2, 3, 4])
+        return
     land = layers["land_50"]
     if land is not None and z < 6.5:
         for name, lx, ly, rank in zip(land["names"], land["lx"], land["ly"], land["rank"]):

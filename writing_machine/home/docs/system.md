@@ -16,6 +16,10 @@
 - /media/library/wikipedia holds `wikipedia_en_all_nopic_2026-06.zim` (52.7 GB, all articles, no pictures) and
   `wikipedia_en_top_maxi_2026-09.zim` (7 GB, the most-read articles with pictures). Both checksum-verified.
   The full illustrated edition (119 GB) does not fit on the card.
+- /media/library/maps holds OpenStreetMap map files for the world map (Protomaps basemap, PMTiles): world-z10.pmtiles
+  (3.8 GB), usa-lower48-z15.pmtiles (19 GB), alaska-z15.pmtiles (1.3 GB), hawaii-z15.pmtiles (32 MB); built
+  2026-12-08. Nothing else uses them; they can be replaced by newer extracts (~/logs/map-download.log: how they were
+  fetched). About 39 GB of the card is still free.
 - Webcam: "HD WebCam" (USB 1bcf:2c67) at /dev/video0, up to 1280x720 (YUYV, about 8 frames a second; MJPG only to 640x480).
   Used only by the Page scanner, while it is open.
 - Microphone: internal mic and the headphone-jack mic on card PCH (ALC283). Capture is **off** by default; Ghost Synth's
