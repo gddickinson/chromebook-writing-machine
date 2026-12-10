@@ -1,0 +1,8 @@
+#!/bin/bash
+# Offline Wikipedia reader, full screen (~/.local/lib/wiki_reader). Starts kiwix-serve when needed.
+# Serves every complete .zim on the card (the text Wikipedia, plus the illustrated top articles if present).
+~/.local/bin/kiwix-start || exit 1
+export QT_QPA_PLATFORM=wayland QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export QTWEBENGINE_CHROMIUM_FLAGS="--touch-events=enabled --renderer-process-limit=1"
+cd ~
+exec cage -s -- python3 ~/.local/lib/wiki_reader/app.py "$@" 2>>~/logs/wiki-reader.log

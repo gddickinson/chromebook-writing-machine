@@ -1,0 +1,12 @@
+[Unit]
+Description=Writing machine PIN lock (ghost) on tty8: at boot and when the lid closes
+After=getty@tty1.service plymouth-quit-wait.service
+ConditionPathExists=/etc/ghost-lock/pin
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/ghost-lock
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

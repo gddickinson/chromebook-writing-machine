@@ -1,0 +1,39 @@
+#!/bin/bash
+# convert-doc FILE FORMAT [STYLE]  -> ~/writing/exports/<name>.<format>
+#   FILE   .md .docx .odt .tex .html .epub .rtf .txt
+#   FORMAT docx odt pdf md tex html epub txt
+#   STYLE  for docx/odt/pdf output: a style from ~/writing/templates/STYLES.txt
+# Equations ($...$ in Markdown, \( \) / equation in LaTeX) become real Word equations,
+# and Word equations become LaTeX. Citations use ~/writing/references.bib if present.
+set -euo pipefail
+f=$1; to=$2; style=${3:-}; out=~/writing/exports; mkdir -p "$out"
+base=$(basename "${f%.*}"); ext=${f##*.}; ext=${ext,,}
+opts=(--standalone --resource-path="$(dirname "$f")":"$HOME/writing")
+[ -f ~/writing/references.bib ] && opts+=(--citeproc --bibliography ~/writing/references.bib)
+case $ext in md|markdown|txt) from=markdown ;; tex) from=latex ;; *) from=$ext ;; esac
+ref=(); [ -n "$style" ] && ref=(--reference-doc "$HOME/writing/templates/$style.docx")
+case $to in
+  docx|odt) pandoc -f "$from" "$f" "${opts[@]}" "${ref[@]}" -o "$out/$base.$to" ;;
+  md)       pandoc -f "$from" "$f" --standalone -t markdown --wrap=none --extract-media="$out/$base-media" -o "$out/$base.md" ;;
+  tex)      pandoc -f "$from" "$f" --standalone -t latex --extract-media="$out/$base-media" -o "$out/$base.tex" ;;
+  html)     pandoc -f "$from" "$f" "${opts[@]}" --embed-resources --mathml -o "$out/$base.html" ;;
+  epub)     pandoc -f "$from" "$f" "${opts[@]}" -o "$out/$base.epub" ;;
+  txt)      pandoc -f "$from" "$f" -t plain --wrap=none -o "$out/$base.txt" ;;
+  pdf)
+    if [ "$ext" = tex ]; then        # real LaTeX: build it with latexmk (biber, reruns, etc.)
+      eng=-pdf; grep -qE '\\usepackage(\[[^]]*\])?\{(fontspec|unicode-math)\}' "$f" && eng=-pdfxe
+      (cd "$(dirname "$f")" && latexmk $eng -interaction=nonstopmode -outdir="$out" "$(basename "$f")" >/dev/null) || {
+        echo "LaTeX errors: see $out/$base.log"; exit 1; }
+      latexmk -c -outdir="$out" "$f" >/dev/null 2>&1 || true
+    elif [ -n "$style" ] || [ "$ext" = docx ] || [ "$ext" = odt ]; then
+      src=$f
+      if [ -n "$style" ]; then pandoc -f "$from" "$f" "${opts[@]}" "${ref[@]}" -o "$out/.$base.docx"; src=$out/.$base.docx; fi
+      soffice --headless --convert-to pdf --outdir "$out" "$src" >/dev/null 2>&1
+      [ -f "$out/.$base.pdf" ] && mv "$out/.$base.pdf" "$out/$base.pdf"; rm -f "$out/.$base.docx"
+    else
+      pandoc -f "$from" "$f" "${opts[@]}" --pdf-engine=xelatex -V mainfont="EB Garamond" \
+        -V geometry:margin=1in -V fontsize=12pt -o "$out/$base.pdf"
+    fi ;;
+  *) echo "unknown format $to"; exit 1 ;;
+esac
+echo "$out/$base.$to"

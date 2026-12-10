@@ -1,0 +1,5 @@
+#!/bin/bash
+# Drawing pad, full screen (~/.local/lib/drawpad). Drawings go to ~/writing/drawings (backed up).
+cd ~
+SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0 cage -s -- python3 ~/.local/lib/drawpad/main.py 2>>~/logs/drawpad.log
+~/.local/bin/writing-backup

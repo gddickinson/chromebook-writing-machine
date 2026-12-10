@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Robot console: talk to the robot hub (robotd on the Mac mini) from the Chromebook.
+
+Opens an SSH tunnel with the restricted key ~/.ssh/id_robot (it may only forward the mini's
+127.0.0.1:5555, robotd) and sends robotd's JSON commands over ZeroMQ, as robot/client.py does.
+Source "chromebook" marks everything it does in the robot's memory.
+"""
+import json, os, socket, subprocess, sys, time, textwrap
+
+import zmq
+
+LOCAL_PORT, MINI = 5590, "george@macmini.lan"
+KEY = os.path.expanduser("~/.ssh/id_robot")
+ADDR = f"tcp://127.0.0.1:{LOCAL_PORT}"
+STATE = os.path.expanduser("~/.local/state/robot-console.json")
+TIMEOUTS = {"look": 75, "health": 20, "catch_up": 30, "recall": 30}
+
+
+def port_open(port):
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def tunnel():
+    if port_open(LOCAL_PORT):
+        return True
+    subprocess.run(["ssh", "-f", "-N", "-i", KEY, "-o", "IdentitiesOnly=yes", "-o", "ExitOnForwardFailure=yes",
+                    "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=20", "-L",
+                    f"{LOCAL_PORT}:127.0.0.1:5555", MINI], check=False, stderr=subprocess.DEVNULL)
+    time.sleep(0.5)
+    return port_open(LOCAL_PORT)
+
+
+class Robot:
+    def __init__(self):
+        self.ctx, self.sock = zmq.Context.instance(), None
+
+    def call(self, cmd, **args):
+        if self.sock is None:
+            self.sock = self.ctx.socket(zmq.REQ)
+            self.sock.setsockopt(zmq.LINGER, 0)
+            self.sock.connect(ADDR)
+        self.sock.send_string(json.dumps({"cmd": cmd, "args": args, "source": "chromebook"}))
+        if not self.sock.poll(1000 * TIMEOUTS.get(cmd, 10)):
+            self.sock.close()
+            self.sock = None
+            raise RuntimeError("the robot did not answer (is the hub running? On the laptop: ./start_everything)")
+        reply = json.loads(self.sock.recv())
+        if not reply.get("ok"):
+            raise RuntimeError(reply.get("error", "error"))
+        return reply["result"]
+
+
+def when(t):
+    return time.strftime("%a %H:%M", time.localtime(t)) if isinstance(t, (int, float)) else str(t)[:16]
+
+
+def show_events(events):
+    for e in reversed(events):
+        text = " ".join(str(e.get("text", "")).split())
+        print(f"  {when(e.get('when'))}  {e.get('kind', ''):<10} {textwrap.shorten(text, 90)}")
+
+
+def ask(prompt):
+    """input() where Esc/Ctrl+D just cancels."""
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return ""
+
+
+def talk(robot):
+    print("Type to the robot (empty line to stop). It answers when its talker is running.")
+    while True:
+        try:
+            text = input("you> ").strip()
+        except EOFError:
+            return
+        if not text:
+            return
+        sent = time.time()
+        robot.call("type", text=text)
+        for _ in range(40):                       # wait up to ~20 s for its spoken reply
+            time.sleep(0.5)
+            said = [e for e in robot.call("recent", n=5, kind="said", since=sent)]
+            if said:
+                for e in reversed(said):
+                    print("robot>", e.get("text", ""))
+                break
+        else:
+            print("(no reply yet; it may be busy, or its talker is not running)")
+
+
+def catch_up(robot):
+    state = {}
+    try:
+        state = json.load(open(STATE))
+    except Exception:
+        pass
+    hours = max(1.0, (time.time() - state.get("last", time.time() - 24 * 3600)) / 3600)
+    print(json.dumps(robot.call("catch_up", since_hours=min(hours, 72)), indent=1)[:4000])
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    json.dump({"last": time.time()}, open(STATE, "w"))
+
+
+MENU = """
+  t  talk to the robot          r  recent events        c  catch up since my last visit
+  s  status / health            f  search its memory    n  leave it a note to remember
+  a  say something out loud     q  quit
+"""
+
+
+def main():
+    print("Robot console: connecting to the hub on the Mac mini ...")
+    if not tunnel():
+        print("Could not reach the Mac mini (is it on? is the Chromebook on the home Wi-Fi?)")
+        return 1
+    robot = Robot()
+    try:
+        robot.call("ping")
+        print("Connected.")
+    except RuntimeError as e:
+        print(e)
+        return 1
+    while True:
+        print(MENU)
+        try:
+            choice = input("> ").strip().lower()[:1]
+        except EOFError:                          # Esc (via esc-wrap) or Ctrl+D: leave
+            return 0
+        try:
+            if choice == "q" or choice == "":
+                return 0
+            if choice == "t":
+                talk(robot)
+            elif choice == "r":
+                show_events(robot.call("recent", n=25))
+            elif choice == "c":
+                catch_up(robot)
+            elif choice == "s":
+                print(json.dumps(robot.call("health"), indent=1)[:3000])
+            elif choice == "f":
+                q = ask("search for: ")
+                if q:
+                    res = robot.call("recall", query=q, n=10)
+                    show_events(res if isinstance(res, list) else res.get("events", []))
+            elif choice == "n":
+                note = ask("note: ")
+                if note:
+                    robot.call("remember", text=note)
+                    print("Remembered.")
+            elif choice == "a":
+                words = ask("say: ")
+                if words:
+                    robot.call("say", text=words)
+        except RuntimeError as e:
+            print("!", e)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

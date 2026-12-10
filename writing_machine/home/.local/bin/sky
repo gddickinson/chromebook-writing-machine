@@ -1,0 +1,4 @@
+#!/bin/bash
+# Sky tonight: the stars, planets and Moon above you now (~/.local/lib/ghost_sky). Location: GPS, else internet.
+cd ~
+SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0 cage -s -- python3 ~/.local/lib/ghost_sky/main.py 2>>~/logs/sky.log

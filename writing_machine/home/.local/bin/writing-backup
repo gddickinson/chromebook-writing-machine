@@ -1,0 +1,20 @@
+#!/bin/bash
+# Save a version of ~/writing and push it to the Mac mini (~/writing-backup there).
+# Run by writing-backup.timer every 2 minutes and when the writing app closes.
+set -u
+cd ~/writing || exit 1
+~/.local/bin/wordcount update 2>>~/logs/writing-backup.log
+LOG=~/logs/writing-backup.log
+git add -A
+if ! git diff --cached --quiet; then
+  git commit -q -m "autosave $(date '+%Y-%m-%d %H:%M')" && echo "$(date -Is) saved version" >> "$LOG"
+fi
+# push whatever the mini doesn't have yet (catches up after Wi-Fi drops)
+if [ -n "$(git log --oneline origin/main..main 2>/dev/null || echo unpushed)" ]; then
+  if timeout 60 git push -q origin main 2>>"$LOG"; then
+    echo "$(date -Is) pushed to mini" >> "$LOG"; date -Is > ~/.cache/last-backup
+  else
+    echo "$(date -Is) push failed (mini offline?) - will retry" >> "$LOG"
+  fi
+fi
+tail -n 500 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"

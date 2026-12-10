@@ -1,0 +1,22 @@
+#!/bin/bash
+# jobs-monitor [show]: fetch the Mac mini's status (restricted key: only the read-only report runs there),
+# keep it in ~/.cache/mini-status.txt, and note in ~/.cache/job-alerts.txt when a job disappears (finished/crashed).
+# Run every 5 min by jobs-monitor.timer. "show" prints the status and recent alerts.
+C=~/.cache; mkdir -p $C
+if [ "${1:-}" = show ]; then
+  cat $C/mini-status.txt 2>/dev/null || echo "No status yet."
+  echo; echo "Recent alerts:"; tail -n 8 $C/job-alerts.txt 2>/dev/null || echo "  none"
+  exit 0
+fi
+new=$(timeout 30 ssh -i ~/.ssh/id_monitor -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=8 \
+      george@macmini.lan status 2>/dev/null) || { echo "$(date '+%H:%M') mini not reachable" > $C/mini-line.txt; exit 0; }
+old_jobs=$(grep '^  JOB' $C/mini-status.txt 2>/dev/null | awk '{print $2" "$NF}')
+printf '%s\n' "$new" > $C/mini-status.txt
+new_jobs=$(grep '^  JOB' $C/mini-status.txt | awk '{print $2" "$NF}')
+while read -r pid name; do
+  [ -z "$pid" ] && continue
+  grep -q "^$pid " <<< "$new_jobs" || echo "$(date '+%a %H:%M') job finished on the mini: $name (pid $pid)" >> $C/job-alerts.txt
+done <<< "$old_jobs"
+n=$(grep -c '^  JOB' $C/mini-status.txt)
+last=$(tail -n 1 $C/job-alerts.txt 2>/dev/null)
+echo "Mini: $n job(s) running, $(grep '^disk free' $C/mini-status.txt | cut -d' ' -f3) free${last:+ | $last}" > $C/mini-line.txt

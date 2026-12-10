@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Ghost
+Description=Writing machine: a floating ghost
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/ghost
+ScriptFile=/usr/share/plymouth/themes/ghost/ghost.script

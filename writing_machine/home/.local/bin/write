@@ -1,0 +1,6 @@
+#!/bin/bash
+# Focus mode: Ghostwriter full screen (cage runs this one app, no desktop).
+mkdir -p ~/writing; cd ~/writing
+export DICPATH=$HOME/.local/share/hunspell QT_QPA_PLATFORM=wayland
+cage -s -- ghostwriter "$@" 2>>~/logs/ghostwriter.log
+~/.local/bin/writing-backup

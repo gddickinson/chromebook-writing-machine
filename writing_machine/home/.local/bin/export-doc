@@ -1,0 +1,26 @@
+#!/bin/bash
+# export-doc FILE.md [docx|pdf|both] [STYLE]   -> ~/writing/exports/
+# STYLE = a name from ~/writing/templates/STYLES.txt (manuscript, academic-apa, book, ...).
+# With a style, the PDF is made from the styled Word file by LibreOffice, so both match.
+# Citations: [@key] using ~/writing/references.bib if present.
+set -euo pipefail
+f=$1; fmt=${2:-both}; style=${3:-}; out=~/writing/exports; mkdir -p "$out"
+base=$(basename "${f%.*}"); opts=(--standalone)
+[ -f ~/writing/references.bib ] && opts+=(--citeproc --bibliography ~/writing/references.bib)
+ref=~/writing/reference.docx; [ -n "$style" ] && ref=~/writing/templates/$style.docx
+[ -n "$style" ] && [ ! -f "$ref" ] && { echo "No style called $style"; exit 1; }
+docx=(); [ -f "$ref" ] && docx=(--reference-doc "$ref")
+if [[ $fmt == docx || $fmt == both || ( $fmt == pdf && -n $style ) ]]; then
+  pandoc "$f" "${opts[@]}" "${docx[@]}" -o "$out/$base.docx"
+  [[ $fmt != pdf ]] && echo "$out/$base.docx"
+fi
+if [[ $fmt == pdf || $fmt == both ]]; then
+  if [ -n "$style" ]; then
+    soffice --headless --convert-to pdf --outdir "$out" "$out/$base.docx" >/dev/null 2>&1
+    [[ $fmt == pdf ]] && rm -f "$out/$base.docx"
+  else
+    pandoc "$f" "${opts[@]}" --pdf-engine=xelatex -V mainfont="EB Garamond" -V geometry:margin=1in \
+      -V fontsize=12pt -o "$out/$base.pdf"
+  fi
+  echo "$out/$base.pdf"
+fi

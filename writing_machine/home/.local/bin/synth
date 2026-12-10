@@ -1,0 +1,5 @@
+#!/bin/bash
+# Ghost Synth: touch instrument + ambient soundscapes, full screen.
+amixer -q -c PCH sset Master unmute 2>/dev/null; amixer -q -c PCH sset Speaker unmute 2>/dev/null
+cd ~
+SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0 cage -s -- python3 ~/.local/lib/ghost_synth/main.py 2>>~/logs/synth.log

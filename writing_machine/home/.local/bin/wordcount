@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Daily word count for ~/writing.
+
+  wordcount update   recount files, update today's total (run by writing-backup)
+  wordcount today    one line: words today / goal, streak
+  wordcount report   the last 21 days (or since the first day) as a bar chart, plus totals
+  wordcount goal N   set the daily goal (stored in ~/writing/.writing-goal)
+
+"Words written today" = for each document, how many words it has gained since the
+end of yesterday (deleting text never makes today's count go negative).
+History is kept in ~/writing/writing-log.csv so it is backed up with the writing.
+"""
+import csv, datetime as dt, json, re, sys, zipfile
+from pathlib import Path
+
+HOME = Path.home()
+ROOT = HOME / "writing"
+STATE = HOME / ".local/state/wordcount"
+LOG = ROOT / "writing-log.csv"
+GOAL = ROOT / ".writing-goal"
+SKIP = {"exports", "templates", ".git"}
+WORD = re.compile(r"[\w'’-]+")
+
+
+def words_in_text(text):
+    return sum(1 for w in WORD.findall(text) if any(c.isalnum() for c in w))
+
+
+def markdown_text(p):
+    t = p.read_text(errors="ignore")
+    t = re.sub(r"^---\n.*?\n---\n", "", t, flags=re.S)      # front matter
+    t = re.sub(r"```.*?```", "", t, flags=re.S)             # code blocks
+    t = re.sub(r"<!--.*?-->", "", t, flags=re.S)            # comments
+    t = re.sub(r"\]\([^)]*\)", "]", t)                      # link targets
+    t = re.sub(r"\[@[^\]]*\]", "", t)                       # citations
+    return t
+
+
+def zipped_xml_text(p, member):
+    try:
+        with zipfile.ZipFile(p) as z:
+            xml = z.read(member).decode("utf-8", "ignore")
+    except Exception:
+        return ""
+    xml = re.sub(r"</w:p>|</text:p>|</text:h>", "\n", xml)
+    xml = re.sub(r"<w:tab/>|<text:s[^>]*/>|<text:tab/>", " ", xml)
+    return re.sub(r"<[^>]+>", "", xml)
+
+
+def count_file(p):
+    s = p.suffix.lower()
+    if s in (".md", ".markdown", ".txt"):
+        return words_in_text(markdown_text(p))
+    if s == ".docx":
+        return words_in_text(zipped_xml_text(p, "word/document.xml"))
+    if s == ".odt":
+        return words_in_text(zipped_xml_text(p, "content.xml"))
+    return None
+
+
+def scan():
+    counts = {}
+    for p in ROOT.rglob("*"):
+        rel = p.relative_to(ROOT)
+        if not p.is_file() or rel.parts[0] in SKIP or any(x.startswith(".") for x in rel.parts):
+            continue
+        if p.name.startswith(("~$", ".~lock")):
+            continue
+        n = count_file(p)
+        if n is not None:
+            counts[str(rel)] = n
+    return counts
+
+
+def load_json(path, default):
+    try:
+        return json.loads(path.read_text())
+    except Exception:
+        return default
+
+
+def read_log():
+    if not LOG.exists():
+        return {}
+    with LOG.open() as f:
+        return {r["date"]: r for r in csv.DictReader(f)}
+
+
+def write_log(rows):
+    tmp = LOG.with_suffix(".tmp")
+    with tmp.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["date", "words_written", "total_words", "goal"])
+        w.writeheader()
+        for d in sorted(rows):
+            w.writerow({k: rows[d].get(k, "") for k in w.fieldnames})
+    tmp.replace(LOG)
+
+
+def goal():
+    try:
+        return int(GOAL.read_text().strip())
+    except Exception:
+        return 500
+
+
+def update():
+    STATE.mkdir(parents=True, exist_ok=True)
+    today = dt.date.today().isoformat()
+    last = load_json(STATE / "last.json", {"date": today, "counts": None})
+    base_path = STATE / "baseline.json"
+    base = load_json(base_path, {})
+    now = scan()
+    if base.get("date") != today:
+        # new day: yesterday's last counts are today's starting point
+        start = last["counts"] if last.get("counts") is not None else now
+        base = {"date": today, "counts": start}
+        base_path.write_text(json.dumps(base))
+    written = sum(max(0, n - base["counts"].get(f, 0)) for f, n in now.items())
+    (STATE / "last.json").write_text(json.dumps({"date": today, "counts": now}))
+    rows = read_log()
+    rows[today] = {"date": today, "words_written": written,
+                   "total_words": sum(now.values()), "goal": goal()}
+    write_log(rows)
+    return written
+
+
+def streak(rows, g):
+    d, n = dt.date.today(), 0
+    if int(rows.get(d.isoformat(), {}).get("words_written", 0) or 0) < g:
+        d -= dt.timedelta(days=1)        # today not done yet: count up to yesterday
+    while int(rows.get(d.isoformat(), {}).get("words_written", 0) or 0) >= g:
+        n += 1
+        d -= dt.timedelta(days=1)
+    return n
+
+
+def today_line():
+    rows, g = read_log(), goal()
+    w = int(rows.get(dt.date.today().isoformat(), {}).get("words_written", 0) or 0)
+    tick = "  goal reached!" if w >= g else ""
+    s = streak(rows, g)
+    return f"Today: {w} / {g} words{tick}   Streak: {s} day{'s' if s != 1 else ''}"
+
+
+def report():
+    rows, g = read_log(), goal()
+    out = [today_line(), ""]
+    first = min((dt.date.fromisoformat(d) for d in rows), default=dt.date.today())
+    span = max(0, min(20, (dt.date.today() - first).days))      # only days since writing began here
+    days = [dt.date.today() - dt.timedelta(days=i) for i in range(span, -1, -1)]
+    vals = [int(rows.get(d.isoformat(), {}).get("words_written", 0) or 0) for d in days]
+    top = max(vals + [g, 1])
+    for d, v in zip(days, vals):
+        bar = "█" * round(30 * v / top)
+        mark = " *" if v >= g else ""
+        out.append(f"{d:%a %d %b}  {v:6d}  {bar}{mark}")
+    allv = [int(r.get("words_written") or 0) for r in rows.values()]
+    total = next((r["total_words"] for d, r in sorted(rows.items(), reverse=True)), 0)
+    out += ["", f"* = goal of {g} met.   Best day: {max(allv + [0])}.   "
+                f"All-time written: {sum(allv)}.   Words in ~/writing now: {total}."]
+    return "\n".join(out)
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "today"
+    if cmd == "update":
+        update()
+    elif cmd == "today":
+        print(today_line())
+    elif cmd == "report":
+        print(report())
+    elif cmd == "goal" and len(argv) > 2 and argv[2].isdigit():
+        GOAL.write_text(argv[2] + "\n")
+        update()
+        print(today_line())
+    else:
+        print(__doc__)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

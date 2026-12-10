@@ -1,0 +1,5 @@
+[Unit]
+Description=Check the Mac mini's jobs (read-only)
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/jobs-monitor

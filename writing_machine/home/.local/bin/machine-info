@@ -1,0 +1,42 @@
+#!/bin/bash
+# machine-info: a plain-English health report (System > About this machine): battery health, temperatures, fan,
+# memory, disks, Wi-Fi, devices (camera, microphone, Bluetooth, GPS), software versions. Read-only.
+B=/sys/class/power_supply/BAT0
+r() { cat "$1" 2>/dev/null; }
+echo "BATTERY"
+cap=$(r $B/capacity); st=$(r $B/status); full=$(r $B/charge_full); design=$(r $B/charge_full_design); cyc=$(r $B/cycle_count)
+echo "  Charge: ${cap:-?}% (${st:-unknown})"
+if [ -n "$full" ] && [ -n "$design" ] && [ "$design" -gt 0 ]; then
+  h=$((100 * full / design))
+  note="normal for its age"; [ "$h" -lt 60 ] && note="worn: it runs down noticeably sooner than when new"
+  echo "  Health: holds $h% of its original charge ($((full / 1000)) of $((design / 1000)) mAh), $cyc charge cycles: $note"
+fi
+echo; echo "TEMPERATURE"
+cpu=$(for z in /sys/class/thermal/thermal_zone*; do [ "$(r $z/type)" = x86_pkg_temp ] && r $z/temp; done | head -1)
+echo "  Processor: $(( ${cpu:-0} / 1000 )) °C   (fine up to about 85 °C)"
+for h in /sys/class/hwmon/hwmon*; do
+  [ "$(r $h/name)" = cros_ec ] || continue
+  rpm=$(r $h/fan1_input)
+  echo "  Board: $(( $(r $h/temp2_input) / 1000 )) °C   Fan: $([ "${rpm:-0}" -gt 0 ] && echo "$rpm rpm" || echo "off (quiet)")"
+done
+echo; echo "MEMORY AND STORAGE"
+free -m | awk '/^Mem:/ {printf "  Memory: %d MB of %d MB in use (%d MB free for apps)\n", $3, $2, $7} /^Swap:/ {printf "  Swap (overflow on the SSD): %d MB of %d MB used\n", $3, $2}'
+df -h / | awk 'NR==2 {printf "  Internal SSD: %s used, %s free of %s\n", $3, $4, $2}'
+if findmnt -n /media/library >/dev/null; then
+  df -h /media/library | awk 'NR==2 {printf "  Memory card (Wikipedia): %s used, %s free of %s\n", $3, $4, $2}'
+else echo "  Memory card: not mounted"; fi
+echo "  Writing folder: $(du -sh ~/writing 2>/dev/null | cut -f1)"
+echo; echo "NETWORK"
+ssid=$(iwgetid -r 2>/dev/null || /sbin/iwgetid -r 2>/dev/null)
+q=$(awk '/wlp1s0/ {gsub(/\./,"",$3); print $3}' /proc/net/wireless)
+if [ -n "$q" ]; then echo "  Wi-Fi: connected${ssid:+ to $ssid}, signal $((q * 100 / 70))%"; else echo "  Wi-Fi: not connected"; fi
+ip -4 -o addr show wlp1s0 2>/dev/null | awk '{print "  Address: " $4}'
+echo; echo "DEVICES"
+[ -e /dev/video0 ] && echo "  Camera: yes, HD webcam (used by Page scanner, only while it is open)" || echo "  Camera: not found"
+arecord -l 2>/dev/null | grep -q PCH && echo "  Microphone: yes (used by Ghost Synth's Mic mode, only while it is open; capture is $(amixer -c PCH sget Capture | grep -q '\[on\]' && echo ON || echo off) now)"
+[ -d /sys/class/bluetooth/hci0 ] && echo "  Bluetooth: yes (not used yet)"
+ls /dev/ttyACM* /dev/ttyUSB* >/dev/null 2>&1 && echo "  GPS: plugged in ($(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | tr '\n' ' '))" || echo "  GPS: not plugged in"
+grep -q "maXTouch" /proc/bus/input/devices && echo "  Touchscreen: yes"
+echo; echo "SYSTEM"
+echo "  $(. /etc/os-release; echo "$PRETTY_NAME"), kernel $(uname -r)"
+echo "  On for $(uptime -p | sed 's/^up //')"

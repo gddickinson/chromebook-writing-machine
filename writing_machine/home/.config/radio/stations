@@ -1,0 +1,18 @@
+# Radio stations: "Name|stream URL" (MP3 streams; test one with: mpg123 -t -n 80 URL). Edit freely.
+Radio Paradise|https://stream.radioparadise.com/mp3-192
+Radio Paradise Mellow|https://stream.radioparadise.com/mellow-192
+KEXP Seattle|https://kexp-mp3-128.streamguys1.com/kexp128.mp3
+NPR News|https://npr-ice.streamguys1.com/live.mp3
+BBC World Service|https://stream.live.vc.bbcmedia.co.uk/bbc_world_service
+WBEZ Chicago|https://stream.wbez.org/wbez128.mp3
+WFMT Chicago (classical)|https://wfmt.streamguys1.com/main-mp3
+WQXR New York (classical)|https://stream.wqxr.org/wqxr
+Venice Classic Radio|https://uk2.streamingpulse.com/ssl/vcr1
+Jazz24|https://knkx-live-a.edge.audiocdn.com/6285_128k
+SomaFM Groove Salad|https://ice2.somafm.com/groovesalad-128-mp3
+SomaFM Drone Zone|https://ice2.somafm.com/dronezone-128-mp3
+SomaFM Deep Space One|https://ice2.somafm.com/deepspaceone-128-mp3
+SomaFM Space Station|https://ice2.somafm.com/spacestation-128-mp3
+SomaFM Secret Agent|https://ice2.somafm.com/secretagent-128-mp3
+SomaFM Lush|https://ice2.somafm.com/lush-128-mp3
+SomaFM Fluid|https://ice2.somafm.com/fluid-128-mp3

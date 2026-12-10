@@ -1,0 +1,12 @@
+#!/bin/bash
+# browse: the text web browser (w3m) where Esc goes back a page, and closes it on the first page.
+# PubMed article links open as a readable abstract page (pubmed-page), because PubMed itself needs JavaScript.
+url=$1
+if [[ $url =~ ^https?://(www\.)?(pubmed\.ncbi\.nlm\.nih\.gov|ncbi\.nlm\.nih\.gov/pubmed)/([0-9]+) ]]; then
+  page=$(mktemp /tmp/pubmed-XXXXXX.html)
+  ~/.local/bin/pubmed-page "${BASH_REMATCH[3]}" "$page"
+  ~/.local/bin/esc-wrap --send B --or-quit "Can't go back" q -- w3m "$page"
+  rm -f "$page"
+  exit
+fi
+exec ~/.local/bin/esc-wrap --send B --or-quit "Can't go back" q -- w3m "$@"

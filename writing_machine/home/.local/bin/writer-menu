@@ -1,0 +1,38 @@
+#!/bin/bash
+# Start-up menu of the writing machine (tty1). Helpers: ~/.local/lib/wm/menu-lib.sh; sections: menu-sections.sh.
+export PATH=$HOME/.local/bin:$PATH
+W=$HOME/writing
+T=$W/templates
+export NEWT_COLORS='root=white,black window=white,black border=gray,black title=brightcyan,black
+textbox=white,black button=black,cyan actbutton=black,brightcyan listbox=white,black
+actlistbox=black,cyan actsellistbox=black,brightcyan entry=white,black checkbox=white,black
+compactbutton=white,black'
+. ~/.local/lib/wm/menu-lib.sh
+. ~/.local/lib/wm/menu-sections.sh
+. ~/.local/lib/wm/menu-extras.sh
+
+trap ':' USR1                  # sent by the Search key: interrupts a waiting "Press a key"
+while true; do
+  rm -f "$GO_HOME"
+  choice=$(whiptail --title "Writing machine" --nocancel --menu "$(status)" 28 100 13 \
+    f "Focus writing        Ghostwriter: Markdown, distraction-free" \
+    w "Word processor       LibreOffice Writer: Word-compatible .docx" \
+    a "LaTeX editor         TeXstudio: build PDF with F5" \
+    n "New document...      from a style (manuscript, APA, letter, book, LaTeX)" \
+    g "The ghost's day      word of the day, on this day, a writing prompt" \
+    t "Typewriter           WordGrinder: text-only, instant start" \
+    d "Dictionary & tools > export, convert, dictionary, stats, goal" \
+    r "Read  >              research feeds, web, offline Wikipedia" \
+    o "Organise  >          calendar, to-do, calculator" \
+    p "Play  >              synth, radio, drawing, world map, sky" \
+    c "Connect  >           terminal, Mac mini jobs, robot, remote login" \
+    s "System  >            backup, brightness, volume, power" 3>&1 1>&2 2>&3)
+  . ~/.local/lib/wm/menu-sections.sh; . ~/.local/lib/wm/menu-extras.sh   # re-read: edits apply without a restart
+  case $choice in
+    f) write ;; w) wp ;; a) tex ;; n) new_document ;; g) today_card ;;
+    t) mkdir -p "$W"; (cd "$W" && wordgrinder); writing-backup ;;
+    d) menu_tools ;; r) menu_read ;; o) menu_organise ;; p) menu_play ;; c) menu_connect ;; s) menu_system ;;
+  esac
+  wordcount update 2>/dev/null
+  celebrate
+done

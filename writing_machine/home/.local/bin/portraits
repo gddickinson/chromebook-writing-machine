@@ -1,0 +1,5 @@
+#!/bin/bash
+# Funny portraits: the webcam as a funhouse mirror (page scanner's Portraits screen). Saved in ~/writing/portraits.
+cd ~
+SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0 cage -s -- python3 ~/.local/lib/page_scanner/main.py --portrait 2>>~/logs/scanner.log
+~/.local/bin/writing-backup

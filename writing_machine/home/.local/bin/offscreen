@@ -1,0 +1,30 @@
+#!/bin/bash
+# offscreen: test graphical apps in a hidden (headless) cage, never on the real screen.
+#   offscreen start NAME CMD...   start CMD in its own hidden cage (1280x720)
+#   offscreen keys NAME ARGS...   type into it: wtype ARGS (e.g. "hello", -k Return, -M ctrl q -m ctrl)
+#   offscreen shot NAME FILE.png  screenshot it (grim)
+#   offscreen run NAME CMD...     run any Wayland client against it (e.g. wlrctl)
+#   offscreen stop NAME           close it
+# Notes: the FIRST keys call after start is lost (wtype keymap race), so `start` sends a dummy Shift.
+# Simulated clicks (wlrctl) do not reach apps in headless cage: test touch inside the app instead.
+# Start the app itself (python3 .../app.py), not a launcher that runs its own cage.
+set -u
+cmd=${1:-}; name=${2:-}; shift 2 2>/dev/null || { sed -n 2,11p "$0"; exit 1; }
+wd() { XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=$(cat /tmp/offscreen-$name.wd) "$@"; }
+case $cmd in
+  start)
+    export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 XDG_RUNTIME_DIR=/run/user/$(id -u)
+    export QT_QPA_PLATFORM=wayland QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+    export SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0
+    rm -f /tmp/offscreen-$name.wd
+    setsid cage -s -- sh -c "echo \$WAYLAND_DISPLAY > /tmp/offscreen-$name.wd; exec \"\$@\"" sh "$@" \
+      </dev/null >/tmp/offscreen-$name.log 2>&1 &
+    echo $! > /tmp/offscreen-$name.pid
+    for _ in $(seq 50); do [ -s /tmp/offscreen-$name.wd ] && break; sleep 0.2; done
+    sleep 1; wd wtype -k Shift_L 2>/dev/null; echo "started $name (log /tmp/offscreen-$name.log)" ;;
+  keys) wd wtype "$@" ;;
+  shot) wd grim "$@" ;;
+  run)  wd "$@" ;;
+  stop) kill "$(cat /tmp/offscreen-$name.pid)" 2>/dev/null; rm -f /tmp/offscreen-$name.{wd,pid}; echo stopped ;;
+  *) sed -n 2,11p "$0"; exit 1 ;;
+esac

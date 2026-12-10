@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Build the document styles in ~/writing/templates/<name>.docx.
+
+Each file starts from pandoc's reference.docx, so it has every style pandoc uses
+(Title, Body Text, First Paragraph, Heading 1-6, Block Text, Footnote Text, ...).
+The same file therefore works as:
+  - a starting document in LibreOffice Writer or Word (menu: New document),
+  - a LibreOffice template (converted to .ott by the 'install' step),
+  - a pandoc reference doc:  export-doc draft.md docx <name>
+Fonts named here are Word's; on the Chromebook LibreOffice substitutes metric-
+compatible ones (Times New Roman -> Liberation Serif, Calibri -> Carlito, ...),
+so line and page breaks match what Word will show.
+"""
+import subprocess, sys
+from pathlib import Path
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH as AL, WD_BREAK
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Inches, Pt, RGBColor
+
+OUT = Path.home() / "writing/templates"
+BLUE = RGBColor(0x2F, 0x54, 0x96)
+
+# name: (description, settings)
+STYLES = {
+    "word-default": ("Blank, like a new Word document (Calibri 11)", dict(
+        font="Calibri", size=11, line=1.08, after=8, heading_font="Calibri",
+        heading_color=BLUE, sizes=(16, 13, 12))),
+    "manuscript": ("Standard manuscript: Times 12, double-spaced, indented", dict(
+        font="Times New Roman", size=12, line=2.0, after=0, indent=0.5,
+        heading_center=True, sizes=(12, 12, 12), page_header="Surname / Title / ")),
+    "academic-apa": ("Academic paper (APA 7 style)", dict(
+        font="Times New Roman", size=12, line=2.0, after=0, indent=0.5,
+        heading_center=True, sizes=(12, 12, 12), h3_italic=True, page_header="")),
+    "science-article": ("Scientific article: Calibri 11, 1.15 spacing, numbered pages", dict(
+        font="Calibri", size=11, line=1.15, after=6, heading_font="Calibri",
+        sizes=(14, 12, 11), page_footer=True, justify=True)),
+    "report": ("Report with coloured headings", dict(
+        font="Calibri", size=11, line=1.15, after=8, heading_font="Calibri",
+        heading_color=BLUE, sizes=(18, 14, 12), title_size=30, page_footer=True)),
+    "letter": ("Business letter (block format)", dict(
+        font="Calibri", size=11, line=1.0, after=10, sizes=(12, 11, 11), letter=True)),
+    "book": ("Book / novel: EB Garamond, 6x9in pages, chapters", dict(
+        font="EB Garamond", size=11.5, line=1.2, after=0, indent=0.3, justify=True,
+        page=(6, 9), margins=(0.75, 0.75, 0.875, 0.625), sizes=(20, 14, 12),
+        heading_center=True, chapter_breaks=True, page_footer=True)),
+    "screenplay": ("Screenplay (Courier 12, industry layout)", dict(
+        font="Courier New", size=12, line=1.0, after=0, margins=(1, 1, 1.5, 1),
+        sizes=(12, 12, 12), screenplay=True)),
+    "notes": ("Clean notes / journal (Inter 11)", dict(
+        font="Inter", size=11, line=1.3, after=6, heading_font="Inter", sizes=(16, 13, 11))),
+}
+
+
+def set_font(style, name, size=None, bold=None, italic=None, color=None):
+    f = style.font
+    f.name = name
+    rpr = style.element.get_or_add_rPr()
+    fonts = rpr.find(qn("w:rFonts"))
+    if fonts is None:
+        fonts = OxmlElement("w:rFonts")
+        rpr.append(fonts)
+    for a in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+        fonts.set(qn(a), name)
+    for a in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
+        fonts.attrib.pop(qn(a), None)
+    if size:
+        f.size = Pt(size)
+    if bold is not None:
+        f.bold = bold
+    if italic is not None:
+        f.italic = italic
+    f.color.rgb = color or RGBColor(0, 0, 0)
+
+
+def para(style, line=None, before=None, after=None, indent=None, align=None, left=None, right=None):
+    pf = style.paragraph_format
+    if line is not None:
+        pf.line_spacing = line
+    if before is not None:
+        pf.space_before = Pt(before)
+    if after is not None:
+        pf.space_after = Pt(after)
+    if indent is not None:
+        pf.first_line_indent = Inches(indent)
+    if left is not None:
+        pf.left_indent = Inches(left)
+    if right is not None:
+        pf.right_indent = Inches(right)
+    if align is not None:
+        pf.alignment = align
+
+
+def field(paragraph, instr):
+    fld = OxmlElement("w:fldSimple")
+    fld.set(qn("w:instr"), instr)
+    r = OxmlElement("w:r")
+    t = OxmlElement("w:t")
+    t.text = "1"
+    r.append(t)
+    fld.append(r)
+    paragraph._p.append(fld)
+
+
+def get(doc, name):
+    """Look a style up by its displayed name (pandoc writes 'Heading 1', which
+    python-docx's own lookup expects as 'heading 1')."""
+    return next((s for s in doc.styles if s.name == name), None)
+
+
+def build(name, desc, o, reference):
+    doc = Document(reference)
+    body = doc.element.body                       # pandoc's sample text: remove
+    for el in list(body):
+        if el.tag != qn("w:sectPr"):
+            body.remove(el)
+    st = {s.name: s for s in doc.styles}
+    font, size = o["font"], o["size"]
+    align = AL.JUSTIFY if o.get("justify") else AL.LEFT
+    for s in ("Normal", "Body Text", "First Paragraph", "Compact", "Block Text",
+              "Footnote Text", "Bibliography", "Abstract", "Date", "Author"):
+        if get(doc, s) is not None:
+            small = s in ("Footnote Text",)
+            set_font(st[s], font, size - 1.5 if small else size)
+            para(st[s], line=1.0 if small else o["line"], before=0,
+                 after=0 if small else o["after"], align=align,
+                 indent=o.get("indent", 0) if s in ("Normal", "Body Text") else 0)
+    if get(doc, "Block Text"):
+        para(st["Block Text"], left=0.5, right=0.5, indent=0)
+    hf, hc = o.get("heading_font", font), o.get("heading_color")
+    for i, hs in enumerate(o["sizes"], start=1):
+        h = st[f"Heading {i}"]
+        set_font(h, hf, hs, bold=True, italic=(i == 3 and o.get("h3_italic", False)), color=hc)
+        para(h, line=1.0 if o["line"] > 1.5 else o["line"], before=12 if i == 1 else 6, after=6,
+             indent=0, align=AL.CENTER if (o.get("heading_center") and i == 1) else AL.LEFT)
+        h.paragraph_format.keep_with_next = True
+        if i == 1 and o.get("chapter_breaks"):
+            h.paragraph_format.page_break_before = True
+            para(h, before=72, after=36)
+    for s in ("Heading 4", "Heading 5", "Heading 6"):
+        set_font(st[s], hf, size, bold=True, italic=True, color=hc)
+    set_font(st["Title"], hf, o.get("title_size", max(o["sizes"][0] + 4, 16)), bold=True, color=hc)
+    para(st["Title"], align=AL.CENTER, before=0, after=12, indent=0, line=1.0)
+    if get(doc, "Subtitle"):
+        set_font(st["Subtitle"], hf, o["sizes"][1], italic=True, color=hc)
+        para(st["Subtitle"], align=AL.CENTER, indent=0, line=1.0)
+
+    sec = doc.sections[0]
+    if "page" in o:
+        sec.page_width, sec.page_height = Inches(o["page"][0]), Inches(o["page"][1])
+    else:
+        sec.page_width, sec.page_height = Inches(8.5), Inches(11)
+    top, bottom, left, right = o.get("margins", (1, 1, 1, 1))
+    sec.top_margin, sec.bottom_margin = Inches(top), Inches(bottom)
+    sec.left_margin, sec.right_margin = Inches(left), Inches(right)
+    if "page_header" in o:
+        p = sec.header.paragraphs[0]
+        p.alignment = AL.RIGHT
+        if o["page_header"]:
+            p.add_run(o["page_header"])
+        field(p, "PAGE")
+    if o.get("page_footer"):
+        p = sec.footer.paragraphs[0]
+        p.alignment = AL.CENTER
+        field(p, "PAGE")
+    if o.get("screenplay"):
+        screenplay_styles(doc, font)
+    else:
+        starter_text(doc, name, o)
+    doc.core_properties.title = desc
+    path = OUT / f"{name}.docx"
+    doc.save(path)
+    return path
+
+
+def screenplay_styles(doc, font):
+    from docx.enum.style import WD_STYLE_TYPE as T
+    spec = {  # name: (left indent, right indent, caps, align, space before)
+        "Scene Heading": (0, 0, True, AL.LEFT, 12),
+        "Action": (0, 0, False, AL.LEFT, 12),
+        "Character": (2.2, 0, True, AL.LEFT, 12),
+        "Parenthetical": (1.6, 2.0, False, AL.LEFT, 0),
+        "Dialogue": (1.0, 1.5, False, AL.LEFT, 0),
+        "Transition": (0, 0, True, AL.RIGHT, 12),
+    }
+    for n, (l, r, caps, al, before) in spec.items():
+        s = doc.styles.add_style(n, T.PARAGRAPH)
+        s.base_style = doc.styles["Normal"]
+        set_font(s, font, 12)
+        s.font.all_caps = caps
+        para(s, line=1.0, before=before, after=0, indent=0, left=l, right=r, align=al)
+    lines = [("Title", "TITLE"), ("Normal", ""), ("Normal", "Written by"), ("Normal", "Your Name"),
+             (None, None), ("Scene Heading", "INT. KITCHEN - NIGHT"),
+             ("Action", "Rain hammers the window. ALEX (40s) stares at a cold cup of tea."),
+             ("Character", "ALEX"), ("Parenthetical", "(quietly)"),
+             ("Dialogue", "It was supposed to stop by now."), ("Transition", "CUT TO:")]
+    for style, text in lines:
+        if style is None:
+            doc.paragraphs[-1].add_run().add_break(WD_BREAK.PAGE)
+            continue
+        p = doc.add_paragraph(text, style=style)
+        if style == "Normal":
+            p.alignment = AL.CENTER
+            p.paragraph_format.first_line_indent = Inches(0)
+
+
+def starter_text(doc, name, o):
+    if o.get("letter"):
+        for t in ["Your Name", "Street Address", "City, State ZIP", "", "December 9, 2026", "",
+                  "Recipient Name", "Organisation", "Street Address", "City, State ZIP", "",
+                  "Dear Recipient Name,", "Start writing your letter here.", "",
+                  "Sincerely,", "", "", "Your Name"]:
+            doc.add_paragraph(t, style="Normal").paragraph_format.space_after = Pt(0)
+        return
+    doc.add_paragraph("Title", style="Title")
+    if name in ("manuscript", "academic-apa"):
+        p = doc.add_paragraph("Your Name", style="Normal")
+        p.alignment, p.paragraph_format.first_line_indent = AL.CENTER, Inches(0)
+    doc.add_paragraph("Heading" if name != "book" else "Chapter One", style=get(doc, "Heading 1"))
+    doc.add_paragraph("Start writing here.", style=get(doc, "First Paragraph") or "Normal")
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    reference = OUT / ".pandoc-reference.docx"
+    with open(reference, "wb") as f:
+        subprocess.run(["pandoc", "--print-default-data-file", "reference.docx"],
+                       stdout=f, check=True)
+    lines = []
+    for name, (desc, o) in STYLES.items():
+        build(name, desc, o, reference)
+        lines.append(f"{name}\t{desc}")
+    (OUT / "STYLES.txt").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

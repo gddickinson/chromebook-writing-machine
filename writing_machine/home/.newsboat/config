@@ -1,0 +1,18 @@
+# newsboat: r reload this feed, R reload all, Enter read, o open link in the text browser, Esc or q back, ? help
+auto-reload yes
+reload-time 180
+reload-threads 2
+browser "~/.local/bin/browse %u"
+show-read-feeds no
+max-items 200
+article-sort-order date-asc   # in newsboat, date-asc puts the newest at the top
+text-width 90
+color background default default
+color listnormal color250 default
+color listfocus black cyan bold
+color listnormal_unread white default bold
+color listfocus_unread black cyan bold
+color info black cyan bold
+color article white default
+highlight article "^(Title|Author|Date|Feed|Link):" cyan default bold
+bind-key ESC quit

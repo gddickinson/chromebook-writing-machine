@@ -1,0 +1,53 @@
+#!/bin/bash
+# Second-stage setup (idempotent): boot screen, console font, job monitor timer, synth audio, feeds.
+# Run as george on the Chromebook: ~/setup/setup-extras
+set -euo pipefail
+S=~/setup
+
+echo "== boot screen: ghost (Plymouth) and a quiet, hidden boot menu"
+sudo mkdir -p /usr/share/plymouth/themes/ghost
+sudo cp "$S"/plymouth-ghost/* /usr/share/plymouth/themes/ghost/
+G=/etc/default/grub
+sudo sed -i -E 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"/' $G
+sudo sed -i -E 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/' $G
+grep -q '^GRUB_TIMEOUT_STYLE=' $G && sudo sed -i -E 's/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/' $G \
+  || echo 'GRUB_TIMEOUT_STYLE=hidden' | sudo tee -a $G >/dev/null
+grep -q '^i915$' /etc/initramfs-tools/modules || echo i915 | sudo tee -a /etc/initramfs-tools/modules >/dev/null
+sudo plymouth-set-default-theme ghost
+sudo update-initramfs -u >/dev/null 2>&1
+sudo update-grub >/dev/null 2>&1
+sudo plymouth-set-default-theme
+
+echo "== larger console font (menus and text apps)"
+if ls /usr/share/consolefonts/Uni3-TerminusBold24x12.psf.gz >/dev/null 2>&1; then
+  sudo sed -i -E 's/^FONTFACE=.*/FONTFACE="TerminusBold"/; s/^FONTSIZE=.*/FONTSIZE="12x24"/' /etc/default/console-setup
+  sudo setupcon --force >/dev/null 2>&1 || true
+  grep -E '^FONT(FACE|SIZE)' /etc/default/console-setup
+else
+  echo "Terminus console font not installed; skipped"
+fi
+
+echo "== job monitor every 5 min"
+systemctl --user daemon-reload
+systemctl --user enable --now jobs-monitor.timer >/dev/null 2>&1
+~/.local/bin/jobs-monitor; cat ~/.cache/mini-line.txt
+
+echo "== sound on (speakers by name: the card numbers swap between boots)"
+sudo install -m 644 "$(dirname "$0")/system/asound.conf" /etc/asound.conf
+amixer -q -c PCH sset Master 75% unmute 2>/dev/null || true
+amixer -q -c PCH sset Speaker 100% unmute 2>/dev/null || true
+amixer -q -c PCH sset Headphone 100% unmute 2>/dev/null || true
+sudo alsactl store 2>/dev/null || true
+echo DONE
+
+# homekey (keys, lid -> screen off + lock), the PIN lock and packages for radio, map and daily card (2026-12-09)
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends python3-serial mpg123 fortunes-min wamerican \
+  python3-opencv tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd v4l-utils opencv-data python3-usb >/dev/null   # scanner, portraits, TI-84 Link
+sudo install -m 644 "$S"/ti84/69-ti84.rules /etc/udev/rules.d/69-ti84.rules && sudo udevadm control --reload
+sudo install -m 755 "$S"/homekey/homekey /usr/local/sbin/homekey
+sudo install -m 755 "$S"/homekey/ghost-lock /usr/local/sbin/ghost-lock
+sudo install -m 644 "$S"/homekey/homekey.service "$S"/homekey/ghost-lock.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable ghost-lock.service >/dev/null 2>&1   # only runs if a PIN is set (/etc/ghost-lock/pin)
+sudo systemctl restart homekey
+sudo usermod -aG dialout george                             # the GPS receiver on USB (log in again to take effect)

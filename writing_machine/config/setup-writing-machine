@@ -1,0 +1,88 @@
+#!/bin/bash
+# Apply the writing-machine setup on the Chromebook (idempotent). Run as george: ~/setup/setup-writing-machine
+# Expects the repo's home/ copied to ~ and config/ to ~/setup/.
+set -euo pipefail
+S=~/setup; W=~/writing; LO=~/.config/libreoffice/4/user
+mkdir -p ~/logs ~/.cache "$W" ~/.local/share/hunspell ~/.config/gtk-3.0 ~/.config/kde.org
+PKGS="dict qt6-gtk-platformtheme qt6-svg-plugins"     # qt6-svg-plugins: TeXstudio's toolbar icons are SVG
+dpkg -s $PKGS >/dev/null 2>&1 || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $PKGS >/dev/null
+# Ghostwriter spells through KDE Sonnet, which checks nothing until a language is chosen
+mkdir -p ~/.config/KDE
+[ -f ~/.config/KDE/Sonnet.conf ] || printf '[General]\ndefaultLanguage=en_US\npreferredLanguages=en_US\nautodetectLanguage=false\ncheckerEnabledByDefault=true\n' > ~/.config/KDE/Sonnet.conf
+
+echo "== dictionaries: US English + medical/scientific terms"
+H=~/.local/share/hunspell
+cp /usr/share/hunspell/en_US.aff $H/en_US.aff
+{ tail -n +2 /usr/share/hunspell/en_US.dic; tail -n +2 /usr/share/hunspell/en_med_glut.dic | grep -v '^[[:space:]]' ; } \
+  | grep -v '^$' | sort -u > $H/words.tmp
+{ wc -l < $H/words.tmp; cat $H/words.tmp; } > $H/en_US.dic; rm $H/words.tmp
+echo "$(head -1 $H/en_US.dic) words"
+
+echo "== dark theme for GTK apps (LibreOffice dialogs)"
+printf '[Settings]\ngtk-application-prefer-dark-theme=1\ngtk-theme-name=Adwaita-dark\n' > ~/.config/gtk-3.0/settings.ini
+
+echo "== Ghostwriter settings (merged; app must not be running)"
+python3 - "$S/ghostwriter.conf" ~/.config/kde.org/ghostwriter.conf <<'P'
+import configparser, sys
+new, cur = configparser.ConfigParser(), configparser.ConfigParser(interpolation=None)
+new.optionxform = cur.optionxform = str
+new.read(sys.argv[1]); cur.read(sys.argv[2])
+for s in new.sections():
+    cur.setdefault(s, {})
+    for k, v in new[s].items(): cur[s][k] = v
+with open(sys.argv[2], "w") as f: cur.write(f, space_around_delimiters=False)
+P
+
+echo "== styles / templates"
+~/.local/bin/make-templates >/dev/null
+mkdir -p "$LO/template"
+soffice --headless --convert-to ott:writer8_template --outdir "$LO/template" "$W"/templates/*.docx >/dev/null 2>&1
+ls "$LO/template"
+
+echo "== LibreOffice defaults (merged; app must not be running)"
+python3 - "$S/libreoffice-defaults.xcu" "$LO/registrymodifications.xcu" <<'P'
+import re, sys, os
+new = open(sys.argv[1]).read()
+items = re.findall(r"<item .*?</item>", new)
+cur = open(sys.argv[2]).read() if os.path.exists(sys.argv[2]) else new.split("<!--")[0] + "</oor:items>\n"
+for it in items:
+    path = re.search(r'oor:path="([^"]+)"', it).group(1); prop = re.search(r'<prop oor:name="([^"]+)"', it).group(1)
+    pat = re.compile(r'<item oor:path="' + re.escape(path) + r'"><prop oor:name="' + re.escape(prop) + r'".*?</item>\n?', re.S)
+    cur = pat.sub("", cur)
+    cur = cur.replace("</oor:items>", it + "\n</oor:items>")
+open(sys.argv[2], "w").write(cur)
+P
+
+echo "== LaTeX: TeXstudio settings (merged; app must not be running), templates"
+mkdir -p ~/.config/texstudio ~/writing/templates/latex
+python3 - "$S/texstudio.ini" ~/.config/texstudio/texstudio.ini <<'Q'
+import sys, os, re
+new = [l for l in open(sys.argv[1]).read().splitlines() if "=" in l]
+cur = open(sys.argv[2]).read().splitlines() if os.path.exists(sys.argv[2]) else ["[texmaker]"]
+if not any(l.strip() == "[texmaker]" for l in cur): cur.insert(0, "[texmaker]")
+keys = {l.split("=", 1)[0] for l in new}
+cur = [l for l in cur if l.split("=", 1)[0] not in keys]
+i = cur.index("[texmaker]") + 1
+cur[i:i] = new
+open(sys.argv[2], "w").write("\n".join(cur) + "\n")
+Q
+cp "$S"/latex/article.tex ~/writing/templates/latex/
+[ -f ~/writing/references.bib ] || cp "$S"/latex/references.bib ~/writing/references.bib
+grep -q latex-article ~/writing/templates/STYLES.txt || printf 'latex-article\tLaTeX scientific article (TeXstudio; equations, BibLaTeX)\n' >> ~/writing/templates/STYLES.txt
+
+echo "== writing folder"
+cd "$W"
+for p in 'exports/' '*~' '.*.swp' '.~lock.*#' '*.bak'; do grep -qxF "$p" .gitignore 2>/dev/null || echo "$p" >> .gitignore; done
+[ -f .writing-goal ] || echo 500 > .writing-goal
+~/.local/bin/wordcount update
+
+echo "== start the menu at login"
+python3 - ~/.bash_profile ~/.bash_profile_writing <<'Q'
+import re, sys
+p, blk = sys.argv[1], open(sys.argv[2]).read()
+s = open(p).read()
+s = re.sub(r"# --- writing machine.*?# --- end writing machine ---\n", "", s, flags=re.S)
+open(p, "w").write(s.rstrip("\n") + "\n" + blk)
+Q
+grep -c writer-menu ~/.bash_profile
+echo DONE

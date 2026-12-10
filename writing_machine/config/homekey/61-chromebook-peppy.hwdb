@@ -1,0 +1,13 @@
+# Acer C720/C720P (coreboot reports "GOOGLE Peppy"): top row as Chromebook keys (homekey gives them jobs;
+# Search + top-row key types F1..F10). Apply: systemd-hwdb update && udevadm trigger -s input
+evdev:atkbd:dmi:bvn*:bvr*:bd*:svnGOOGLE:pnPeppy:*
+ KEYBOARD_KEY_3b=back
+ KEYBOARD_KEY_3c=forward
+ KEYBOARD_KEY_3d=refresh
+ KEYBOARD_KEY_3e=zoom
+ KEYBOARD_KEY_3f=scale
+ KEYBOARD_KEY_40=brightnessdown
+ KEYBOARD_KEY_41=brightnessup
+ KEYBOARD_KEY_42=mute
+ KEYBOARD_KEY_43=volumedown
+ KEYBOARD_KEY_44=volumeup

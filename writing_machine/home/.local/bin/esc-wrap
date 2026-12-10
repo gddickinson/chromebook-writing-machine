@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""esc-wrap: run a terminal program and give a lone Esc key a "back" meaning it lacks.
+
+  esc-wrap --send B --or-quit "Can't go back" q -- w3m URL
+      lone Esc sends "B" (w3m: back a page); if w3m then says it can't go back, sends "q" (quit).
+  esc-wrap --send $'\\x04' -- robot-console
+      lone Esc sends Ctrl+D (end of input = back / quit at a prompt).
+
+A lone Esc is an Esc byte with nothing after it within 40 ms; arrow keys and Alt+key
+(which start with Esc) pass through unchanged. Window size changes are passed on.
+"""
+import argparse, fcntl, os, pty, select, signal, struct, sys, termios, tty
+
+ESC = b"\x1b"
+
+
+def winsize(fd_from, fd_to):
+    try:
+        fcntl.ioctl(fd_to, termios.TIOCSWINSZ, fcntl.ioctl(fd_from, termios.TIOCGWINSZ, b"\0" * 8))
+    except OSError:
+        pass
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--send", required=True, help="bytes to send for a lone Esc")
+    ap.add_argument("--or-quit", nargs=2, metavar=("MESSAGE", "KEYS"),
+                    help="if the program prints MESSAGE right after, send KEYS")
+    ap.add_argument("cmd", nargs=argparse.REMAINDER)
+    a = ap.parse_args()
+    cmd = a.cmd[1:] if a.cmd and a.cmd[0] == "--" else a.cmd
+    send = a.send.encode().decode("unicode_escape").encode("latin-1")
+    pid, master = pty.fork()
+    if pid == 0:
+        os.execvp(cmd[0], cmd)
+    stdin, stdout = sys.stdin.fileno(), sys.stdout.fileno()
+    interactive = os.isatty(stdin)
+    if interactive:
+        winsize(stdin, master)
+        signal.signal(signal.SIGWINCH, lambda *_: (winsize(stdin, master), os.kill(pid, signal.SIGWINCH)))
+        saved = termios.tcgetattr(stdin)
+        tty.setraw(stdin)
+    watch, recent = None, b""            # watch = bytes to send if the quit message appears
+    try:
+        while True:
+            try:
+                r, _, _ = select.select([stdin, master], [], [])
+            except InterruptedError:
+                continue
+            if master in r:
+                try:
+                    data = os.read(master, 65536)
+                except OSError:
+                    break
+                if not data:
+                    break
+                os.write(stdout, data)
+                if watch:
+                    recent = (recent + data)[-4096:]
+                    if a.or_quit[0].encode() in recent:
+                        os.write(master, watch); watch, recent = None, b""
+            if stdin in r:
+                data = os.read(stdin, 1024)
+                if not data:
+                    break
+                if data == ESC and not select.select([stdin], [], [], 0.04)[0]:
+                    data = send                       # a lone Esc
+                    if a.or_quit:
+                        watch, recent = a.or_quit[1].encode(), b""
+                os.write(master, data)
+    finally:
+        if interactive:
+            termios.tcsetattr(stdin, termios.TCSAFLUSH, saved)
+    _, status = os.waitpid(pid, 0)
+    return os.waitstatus_to_exitcode(status)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

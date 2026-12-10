@@ -1,0 +1,6 @@
+#!/bin/bash
+# LaTeX editor: TeXstudio full screen (build = latexmk, which picks XeLaTeX for fontspec documents and runs biber).
+mkdir -p ~/writing; cd ~/writing
+export QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=gtk3 GTK_THEME=Adwaita:dark
+cage -s -- texstudio "$@" 2>>~/logs/texstudio.log
+~/.local/bin/writing-backup

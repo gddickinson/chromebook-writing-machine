@@ -1,0 +1,21 @@
+# Research feeds. Edit freely: one feed per line, then tags in quotes. ~ "Title" sets the name shown.
+# PubMed searches (newest papers, last 90 days) - change the words in quotes to follow other topics
+"exec:~/.local/bin/pubmed-feed 'Piezo1 OR Piezo2 OR PIEZO1 OR PIEZO2'" "~PubMed: Piezo channels" pubmed
+"exec:~/.local/bin/pubmed-feed 'inositol trisphosphate receptor OR IP3 receptor OR ITPR1 OR ITPR2 OR ITPR3'" "~PubMed: IP3 receptors" pubmed
+"exec:~/.local/bin/pubmed-feed 'NAADP OR two-pore channel OR TPCN1 OR TPCN2'" "~PubMed: NAADP / two-pore channels" pubmed
+"exec:~/.local/bin/pubmed-feed 'calcium puffs OR calcium sparks OR local calcium signals OR calcium microdomains'" "~PubMed: local Ca2+ signals" pubmed
+"exec:~/.local/bin/pubmed-feed 'single particle tracking AND (membrane OR channel)'" "~PubMed: single-particle tracking" pubmed
+"exec:~/.local/bin/pubmed-feed 'mechanotransduction AND ion channel'" "~PubMed: mechanotransduction" pubmed
+# Preprints (all new bioRxiv papers in these subjects)
+"exec:~/.local/bin/biorxiv-feed biophysics" "~bioRxiv: biophysics" preprints
+"exec:~/.local/bin/biorxiv-feed cell_biology" "~bioRxiv: cell biology" preprints
+"exec:~/.local/bin/biorxiv-feed physiology" "~bioRxiv: physiology" preprints
+# Journals
+https://elifesciences.org/rss/recent.xml "~eLife" journals
+https://www.nature.com/nature.rss "~Nature" journals
+https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=science "~Science" journals
+https://www.pnas.org/action/showFeed?type=etoc&feed=rss&jc=pnas "~PNAS" journals
+https://www.cell.com/biophysj/current.rss "~Biophysical Journal" journals
+https://rss.sciencedirect.com/publication/science/01434160 "~Cell Calcium" journals
+# Keyword filters across ALL feeds above (preprints and journals included)
+"query:Keyword matches in all feeds:title =~ \"[Pp]iezo|PIEZO|IP3|[Ii]nositol|NAADP|[Tt]wo-pore\"" "~★ Keyword matches (Piezo, IP3R, NAADP)"

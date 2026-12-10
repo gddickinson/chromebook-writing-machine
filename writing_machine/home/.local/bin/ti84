@@ -1,0 +1,6 @@
+#!/bin/bash
+# TI-84 Link: the TI-84 Plus on USB (~/.local/lib/ti84link): live screen and keys, programs and editor, numbers and lists.
+# Programs you save go to ~/writing/ti84 (backed up).
+cd ~
+SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0 cage -s -- python3 ~/.local/lib/ti84link/main.py 2>>~/logs/ti84.log
+~/.local/bin/writing-backup

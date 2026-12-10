@@ -1,0 +1,5 @@
+#!/bin/bash
+# Terminal mode: foot full screen running tmux (session "main" kept between visits).
+# tmux keys: Ctrl+a then | split side by side, - split top/bottom, arrows move, d leave (session keeps running).
+cd ~
+cage -s -- foot tmux new-session -A -s main 2>>~/logs/term.log

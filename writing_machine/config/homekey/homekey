@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""homekey: the Chromebook's special keys, for the whole machine (root service homekey.service).
+
+The top row is turned into Chromebook keys by /etc/udev/hwdb.d/61-chromebook-peppy.hwdb. This daemon gives them jobs:
+  Search tap / Overview  -> back to the writing menu from anywhere. Editors (Ghostwriter, LibreOffice,
+                            TeXstudio, WordGrinder) get Ctrl+Q, their own Quit, so "save changes?" still appears.
+                            Anything else the menu started is closed; tmux sessions (Terminal, Claude) only detach.
+  Back                   -> Esc (back)
+  Forward                -> Enter (open/choose), except in editors and the terminal
+  Refresh                -> reload: feeds (R), web page (R), TeXstudio build (F5)
+  Full screen            -> Ghostwriter distraction-free (F11), LibreOffice full screen (Ctrl+Shift+J)
+  Brightness down/up     -> screen backlight
+  Mute, volume down/up   -> sound card Master
+  Search + top-row key   -> F1..F10, as on ChromeOS
+  Lid closed / opened    -> screen backlight off / on, and the PIN lock (ghost-lock.service) starts on
+                            closing, if a PIN is set. While locked only volume, brightness and power work.
+  Power key held 3 s      -> back up the writing, then power off. A tap does nothing (it sits next to Backspace).
+                            Timed on the keyboard, which reports real press/release; the separate ACPI
+                            "Power Button" device reports every press as an instant tap, so it is not watched.
+The go-home flag ~/.cache/go-home tells writer-menu to unwind to the main menu.
+"""
+import os, pwd, signal, subprocess, time
+from selectors import DefaultSelector, EVENT_READ
+import evdev
+from evdev import ecodes as e
+
+USER = "george"
+EDITORS = {"ghostwriter", "soffice.bin", "texstudio", "wordgrinder"}
+TERMINALS = {"foot", "tmux: client"}
+KEEP = {"kiwix-serve"}                  # helpers the menu starts in the background and reuses
+TOP_ROW = [e.KEY_BACK, e.KEY_FORWARD, e.KEY_REFRESH, e.KEY_ZOOM, e.KEY_SCALE, e.KEY_BRIGHTNESSDOWN,
+           e.KEY_BRIGHTNESSUP, e.KEY_MUTE, e.KEY_VOLUMEDOWN, e.KEY_VOLUMEUP]
+F_KEYS = [getattr(e, f"KEY_F{i}") for i in range(1, 11)]
+BACKLIGHT = "/sys/class/backlight/intel_backlight"
+LOCK_PID, PIN_FILE = "/run/ghost-lock.pid", "/etc/ghost-lock/pin"
+pw = pwd.getpwnam(USER)
+FLAG = os.path.join(pw.pw_dir, ".cache", "go-home")
+
+
+# --- what is on screen ------------------------------------------------------------------
+def procs():
+    """{pid: (ppid, comm)} for every process."""
+    out = {}
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                stat = open(f"/proc/{p}/stat").read()
+                cmd = open(f"/proc/{p}/cmdline", "rb").read().replace(b"\0", b" ").decode(errors="replace")
+                out[int(p)] = (int(stat[stat.rindex(")") + 2:].split()[1]),
+                               stat[stat.index("(") + 1:stat.rindex(")")], cmd)
+            except (OSError, ValueError):
+                pass
+    return out
+
+
+def menu_and_children(ps):
+    """The main writer-menu process and all its descendants (or None, [])."""
+    menus = [p for p, (_, _, cmd) in ps.items() if "/.local/bin/writer-menu" in cmd]
+    main = [p for p in menus if ps[p][0] not in menus]
+    if not main:
+        return None, []
+    kids, todo = [], [main[0]]
+    while todo:
+        parent = todo.pop()
+        for p, (pp, _, _) in ps.items():
+            if pp == parent:
+                kids.append(p); todo.append(p)
+    return main[0], kids
+
+
+def foreground():
+    """Names (comm) of everything the menu has running now."""
+    ps = procs()
+    _, kids = menu_and_children(ps)
+    return {ps[k][1] for k in kids if k in ps}
+
+
+# --- actions ------------------------------------------------------------------------------
+class Typist:
+    def __init__(self):
+        keys = F_KEYS + [e.KEY_F11, e.KEY_ESC, e.KEY_ENTER, e.KEY_LEFTCTRL, e.KEY_LEFTSHIFT, e.KEY_Q,
+                         e.KEY_R, e.KEY_J, e.KEY_F5]
+        self.ui = evdev.UInput({e.EV_KEY: keys}, name="homekey-typist")
+
+    def press(self, *keys):
+        """Type a chord: all keys down, then up in reverse."""
+        for k in keys:
+            self.ui.write(e.EV_KEY, k, 1); self.ui.syn(); time.sleep(0.01)
+        for k in reversed(keys):
+            self.ui.write(e.EV_KEY, k, 0); self.ui.syn(); time.sleep(0.01)
+
+
+def go_home(typist):
+    ps = procs()
+    menu, kids = menu_and_children(ps)
+    if menu is None:                    # at the plain command prompt: nothing to do
+        return
+    os.makedirs(os.path.dirname(FLAG), exist_ok=True)
+    open(FLAG, "w").close()
+    os.chown(FLAG, pw.pw_uid, pw.pw_gid)
+    if any(ps[k][1] in EDITORS for k in kids):
+        typist.press(e.KEY_LEFTCTRL, e.KEY_Q)
+        return
+    victims = [k for k in kids if ps[k][1] not in KEEP]
+    for sig in (signal.SIGTERM, None, signal.SIGKILL):
+        if sig is None:
+            try:
+                os.kill(menu, signal.SIGUSR1)   # wakes the menu if it waits at "Press any key"
+            except ProcessLookupError:
+                pass
+            time.sleep(1.5)
+            continue
+        for k in victims:
+            try:
+                os.kill(k, sig)
+            except ProcessLookupError:
+                pass
+
+
+def brightness(step):
+    try:
+        mx = int(open(f"{BACKLIGHT}/max_brightness").read())
+        cur = int(open(f"{BACKLIGHT}/brightness").read())
+        new = max(int(mx * 0.03), min(mx, cur + int(mx * step)))
+        open(f"{BACKLIGHT}/brightness", "w").write(str(new))
+    except OSError:
+        pass
+
+
+def locked():
+    return os.path.exists(LOCK_PID)
+
+
+def lid(closed):
+    """Lid closed: backlight off and lock. Lid open: backlight on (the lock is already showing)."""
+    try:
+        open(f"{BACKLIGHT}/bl_power", "w").write("4" if closed else "0")
+    except OSError:
+        pass
+    if closed and os.path.exists(PIN_FILE):
+        subprocess.run(["systemctl", "start", "--no-block", "ghost-lock.service"])
+    elif not closed:
+        try:                                   # locked: ask ghost-lock to repaint the screen now it is lit
+            os.kill(int(open(LOCK_PID).read()), signal.SIGUSR1)
+        except (OSError, ValueError):
+            pass
+
+
+def volume(arg):
+    cmds = [["sset", "Master", "toggle"]] if arg == "toggle" else \
+           [["sset", "Master", arg, "unmute"], ["sset", "Speaker", "unmute"], ["sset", "Headphone", "unmute"]]
+    for c in cmds:
+        subprocess.run(["amixer", "-q", "-c", "PCH"] + c, stderr=subprocess.DEVNULL)
+
+
+def top_row(code, typist):
+    """A top-row key pressed on its own."""
+    if code in (e.KEY_BRIGHTNESSDOWN, e.KEY_BRIGHTNESSUP):
+        brightness(-0.08 if code == e.KEY_BRIGHTNESSDOWN else 0.08)
+    elif code == e.KEY_MUTE:
+        volume("toggle")
+    elif code in (e.KEY_VOLUMEDOWN, e.KEY_VOLUMEUP):
+        volume("6%-" if code == e.KEY_VOLUMEDOWN else "6%+")
+    elif code == e.KEY_SCALE:
+        go_home(typist)
+    elif code == e.KEY_BACK:
+        typist.press(e.KEY_ESC)
+    else:
+        fg = foreground()
+        if code == e.KEY_FORWARD and not fg & (EDITORS | TERMINALS):
+            typist.press(e.KEY_ENTER)
+        elif code == e.KEY_REFRESH:
+            if "texstudio" in fg:
+                typist.press(e.KEY_F5)
+            elif "newsboat" in fg:
+                typist.press(e.KEY_LEFTSHIFT, e.KEY_R)        # reload all feeds
+            elif "w3m" in fg:
+                typist.press(e.KEY_LEFTSHIFT, e.KEY_R)        # reload the page
+        elif code == e.KEY_ZOOM:
+            if "ghostwriter" in fg:
+                typist.press(e.KEY_F11)
+            elif "soffice.bin" in fg:
+                typist.press(e.KEY_LEFTCTRL, e.KEY_LEFTSHIFT, e.KEY_J)
+
+
+# --- main loop ----------------------------------------------------------------------------
+POWER_HOLD = 2.8               # seconds the power key must be held to power off
+
+
+def keyboards():
+    """Keyboards, plus the lid switch."""
+    devs = [evdev.InputDevice(p) for p in evdev.list_devices()]
+    return [d for d in devs if "homekey" not in d.name and (e.KEY_LEFTMETA in d.capabilities().get(e.EV_KEY, [])
+                                                            or e.SW_LID in d.capabilities().get(e.EV_SW, []))]
+
+
+def power_off():
+    subprocess.run(["runuser", "-u", USER, "--", "env", "XDG_RUNTIME_DIR=/run/user/%d" % pw.pw_uid,
+                    os.path.join(pw.pw_dir, ".local/bin/writing-backup")], timeout=60)
+    subprocess.run(["systemctl", "poweroff"])
+
+
+def main():
+    typist = Typist()
+    sel, watched = DefaultSelector(), {}
+    search_down, search_alone = False, False
+    power_down = None                     # when the power key went down (None = not held)
+    while True:
+        if power_down and time.time() - power_down >= POWER_HOLD:
+            power_down = None
+            power_off()
+        for d in keyboards():                     # pick up keyboards plugged in later
+            if d.path not in watched:
+                watched[d.path] = d; sel.register(d, EVENT_READ)
+        for key, _ in sel.select(timeout=0.2 if power_down else 5):
+            try:
+                events = list(key.fileobj.read())
+            except OSError:                       # keyboard unplugged
+                sel.unregister(key.fileobj); watched.pop(key.fileobj.path, None)
+                continue
+            for ev in events:
+                if ev.type == e.EV_SW and ev.code == e.SW_LID:
+                    lid(ev.value == 1)
+                    continue
+                if ev.type != e.EV_KEY:
+                    continue
+                code, val = ev.code, ev.value
+                if code == e.KEY_POWER:
+                    if val == 1:
+                        power_down = time.time()
+                    elif val == 0:
+                        power_down = None
+                    continue
+                if locked() and code not in TOP_ROW[5:]:   # locked: only brightness and volume (and power)
+                    search_down = search_alone = False
+                    continue
+                if locked() and code in TOP_ROW[5:]:
+                    if val == 1 or val == 2:
+                        top_row(code, typist)
+                    continue
+                if code == e.KEY_LEFTMETA:
+                    if val == 1:
+                        search_down, search_alone = True, True
+                    elif val == 0:
+                        search_down = False
+                        if search_alone:
+                            search_alone = False
+                            go_home(typist)
+                    continue
+                if val == 1:
+                    search_alone = False              # Search+something: a shortcut, not a tap
+                if code in TOP_ROW:
+                    repeatable = code in (e.KEY_BRIGHTNESSDOWN, e.KEY_BRIGHTNESSUP, e.KEY_VOLUMEDOWN, e.KEY_VOLUMEUP)
+                    if search_down and val == 1:
+                        typist.press(F_KEYS[TOP_ROW.index(code)])
+                    elif not search_down and (val == 1 or (val == 2 and repeatable)):
+                        top_row(code, typist)
+
+
+if __name__ == "__main__":
+    main()

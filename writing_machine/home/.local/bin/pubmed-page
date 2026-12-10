@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""pubmed-page PMID OUT.html: write a readable page for one PubMed article (title, authors, journal,
+abstract, and links to the DOI and any free full text on PMC), from NCBI E-utilities (efetch XML).
+Used by `browse`, because pubmed.ncbi.nlm.nih.gov needs JavaScript. No personal details are sent."""
+import html, sys, urllib.request, xml.etree.ElementTree as ET
+
+URL = ("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml"
+       "&tool=writing-machine-newsreader&id=")
+
+
+def text(el):
+    return "".join(el.itertext()).strip() if el is not None else ""
+
+
+def page(pmid):
+    with urllib.request.urlopen(URL + pmid, timeout=20) as r:
+        root = ET.fromstring(r.read())
+    art = root.find(".//PubmedArticle")
+    if art is None:
+        return f"<h1>PubMed {pmid}</h1><p>Not found.</p>"
+    a = art.find(".//Article")
+    title = text(a.find("ArticleTitle"))
+    names = [f'{text(x.find("LastName"))} {text(x.find("Initials"))}'.strip() or text(x.find("CollectiveName"))
+             for x in a.findall(".//Author")]
+    authors = ", ".join(names[:12]) + (" et al." if len(names) > 12 else "")
+    journal = text(a.find("Journal/Title"))
+    year = text(a.find("Journal/JournalIssue/PubDate/Year")) or text(a.find("Journal/JournalIssue/PubDate/MedlineDate"))
+    parts = []
+    for p in a.findall("Abstract/AbstractText"):
+        label = p.get("Label")
+        parts.append(f"<p>{'<b>' + html.escape(label) + ':</b> ' if label else ''}{html.escape(text(p))}</p>")
+    ids = {i.get("IdType"): i.text for i in art.findall(".//PubmedData/ArticleIdList/ArticleId")}
+    links = []
+    if ids.get("pmc"):
+        links.append(f'<a href="https://pmc.ncbi.nlm.nih.gov/articles/{ids["pmc"]}/">Free full text (PMC)</a>')
+    if ids.get("doi"):
+        links.append(f'<a href="https://doi.org/{ids["doi"]}">Publisher page (DOI {html.escape(ids["doi"])})</a>')
+    return (f"<h1>{html.escape(title)}</h1><p>{html.escape(authors)}</p><p><i>{html.escape(journal)}</i> {year}"
+            f" &middot; PMID {pmid}</p><hr>{''.join(parts) or '<p>(No abstract.)</p>'}<hr>"
+            f"<p>{' &middot; '.join(links)}</p>")
+
+
+def main(pmid, out):
+    try:
+        body = page(pmid)
+    except Exception as e:  # offline, NCBI busy...
+        body = f"<h1>PubMed {pmid}</h1><p>Could not reach PubMed ({html.escape(str(e))}). Are you online?</p>"
+    open(out, "w").write(f"<html><head><meta charset='utf-8'><title>PubMed {pmid}</title></head><body>{body}</body></html>")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])

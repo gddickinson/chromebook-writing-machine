@@ -1,0 +1,12 @@
+#!/bin/bash
+# define WORD : dictionary definition (GCIDE, WordNet) and synonyms (LibreOffice thesaurus)
+w=${1:?usage: define WORD}
+echo "== Definition"
+d=$(dict -d gcide "$w" 2>/dev/null | sed '1,/^From /d' | head -40); echo "${d:-  (not in the GCIDE dictionary)}"
+dict -d wn "$w" >/dev/null 2>&1 && { echo; echo "== WordNet"; dict -d wn "$w" | sed '1,/^From /d' | head -30; }
+th=/usr/share/mythes/th_en_US_v2.dat
+if [ -f "$th" ]; then
+  echo; echo "== Synonyms"
+  awk -v w="$(echo "$w" | tr A-Z a-z)" -F'|' 'f && /^\(/ {print "  " $1 " " substr($0, length($1)+2); n--; if (!n) exit; next}
+       tolower($1)==w {f=1; n=$2}' "$th" | sed 's/|/, /g'
+fi

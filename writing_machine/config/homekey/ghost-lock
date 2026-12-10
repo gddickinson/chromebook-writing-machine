@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""ghost-lock: the writing machine's PIN lock (root). Shown at start-up and when the lid opens.
+
+  ghost-lock            lock now (if a PIN is set). Shows the ghost on its own console (tty8), stops console
+                        switching (VT_LOCKSWITCH) until the PIN is typed, then returns to the menu's console.
+                        Apps keep running underneath, untouched.
+  ghost-lock --set-pin  read a new PIN (4-12 digits) from stdin and store it (salted PBKDF2 hash, root-only)
+  ghost-lock --remove   turn the lock off (removes the PIN)
+  ghost-lock --status   say whether a PIN is set
+Forgotten PIN: log in over SSH from the laptop and run `sudo ghost-lock --remove`.
+Redrawn every second; homekey sends SIGUSR1 when the lid opens, which forces a full repaint.
+homekey (lid switch) starts this; ghost-lock-boot.service starts it at boot. /run/ghost-lock.pid = locked.
+"""
+import fcntl, hashlib, hmac, os, secrets, select, signal, sys, termios, time, tty
+
+PIN_FILE = "/etc/ghost-lock/pin"
+PID_FILE = "/run/ghost-lock.pid"
+LOCK_VT, HOME_VT = 8, 1
+VT_ACTIVATE, VT_WAITACTIVE, VT_LOCKSWITCH, VT_UNLOCKSWITCH = 0x5606, 0x5607, 0x560B, 0x560C
+TIOCLINUX, UNBLANK = 0x541C, 4
+BOUNCE_VT = 9                           # repaint trick: tty8 -> tty9 -> tty8 makes the kernel redraw everything
+refresh_wanted = False                  # set by SIGUSR1 (homekey, when the lid opens)
+ITER = 200_000
+
+GHOST = {   # eyes (left, right) and mouth for each mood; console-font-safe characters only
+    "calm": ("o", "o", "_"), "happy": ("^", "^", "u"), "sad": ("o", "o", "n"), "sleepy": ("-", "-", "_"),
+}
+
+
+def ghost_lines(mood):
+    l, r, m = GHOST[mood]
+    return ["    ▄▄██████████▄▄    ",
+            "  ▄████████████████▄  ",
+            " ████████████████████ ",
+            f" █████ {l} ████ {r} █████ ",
+            " ████████████████████ ",
+            f" █▒▒█████ {m * 2} █████▒▒█ ",
+            " ████████████████████ ",
+            " ████████████████████ ",
+            " ████████████████████ ",
+            " ██▀▀██▀▀███▀▀██▀▀███ ",
+            " ▀▀  ▀▀   ▀▀   ▀▀  ▀▀ "]
+
+
+# --- PIN storage ---------------------------------------------------------------------------
+def pin_set():
+    return os.path.exists(PIN_FILE)
+
+
+def store_pin(pin):
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", pin.encode(), salt, ITER)
+    os.makedirs(os.path.dirname(PIN_FILE), mode=0o700, exist_ok=True)
+    fd = os.open(PIN_FILE + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, f"{salt.hex()}${digest.hex()}\n".encode()); os.close(fd)
+    os.replace(PIN_FILE + ".tmp", PIN_FILE)
+
+
+def check_pin(pin):
+    try:
+        salt, digest = open(PIN_FILE).read().strip().split("$")
+    except (OSError, ValueError):
+        return True                     # no usable PIN file: never lock George out
+    test = hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(salt), ITER)
+    return hmac.compare_digest(test.hex(), digest)
+
+
+# --- the console ---------------------------------------------------------------------------
+class Screen:
+    def __init__(self, fd):
+        self.fd = fd
+
+    def size(self):
+        try:
+            cols, rows = os.get_terminal_size(self.fd)     # (columns, lines): this order once hid the whole screen
+            return rows, cols
+        except OSError:
+            return 48, 170
+
+    def draw(self, mood, message, entered, colour="37", clear=True):
+        """Draws the whole lock screen. clear=False (the once-a-second redraw) overwrites in place, without flicker."""
+        try:
+            fcntl.ioctl(self.fd, TIOCLINUX, bytes([UNBLANK]))
+        except OSError:
+            pass
+        rows, cols = self.size()
+        lines = ghost_lines(mood)
+        top = max(1, (rows - len(lines) - 8) // 2)
+        out = ["\x1b%G\x1b[0m" + ("\x1b[2J" if clear else "") + "\x1b[?25l"]   # %G: UTF-8 output
+        for i, line in enumerate(lines):
+            out.append(f"\x1b[{top + i};{max(1, (cols - len(line)) // 2)}H\x1b[97m{line}")
+        y = top + len(lines) + 2
+        title = time.strftime("%A %-d %B   %H:%M")
+        dots = " ".join("*" for _ in range(entered))
+        for text, row, col in ((title, y, "90"), (message, y + 2, colour), (dots or " ", y + 4, "96")):
+            out.append(f"\x1b[{row};1H\x1b[2K\x1b[{max(1, (cols - len(text)) // 2)}G\x1b[{col}m{text}")
+        out.append("\x1b[0m")
+        os.write(self.fd, "".join(out).encode())
+
+
+def switch_to(fd, vt):
+    fcntl.ioctl(fd, VT_ACTIVATE, vt)
+    fcntl.ioctl(fd, VT_WAITACTIVE, vt)
+
+
+def repaint(fd):
+    """Lid opened: switch to another console and back, so the kernel repaints the whole screen."""
+    try:
+        fcntl.ioctl(fd, VT_UNLOCKSWITCH)
+        switch_to(fd, BOUNCE_VT)
+        switch_to(fd, LOCK_VT)
+    except OSError:
+        pass
+    finally:
+        fcntl.ioctl(fd, VT_LOCKSWITCH)
+
+
+def want_refresh(*_):
+    global refresh_wanted
+    refresh_wanted = True
+
+
+def lock():
+    global refresh_wanted
+    if not pin_set():
+        return 0
+    try:                                    # already locked?
+        old = int(open(PID_FILE).read())
+        os.kill(old, 0)
+        return 0
+    except (OSError, ValueError):
+        pass
+    open(PID_FILE, "w").write(str(os.getpid()))
+    fd = os.open(f"/dev/tty{LOCK_VT}", os.O_RDWR | os.O_NOCTTY)
+    saved = termios.tcgetattr(fd)
+    try:
+        tty.setraw(fd)
+        termios.tcflush(fd, termios.TCIFLUSH)
+        switch_to(fd, LOCK_VT)
+        fcntl.ioctl(fd, VT_LOCKSWITCH)
+        screen, pin, fails = Screen(fd), "", 0
+        message, mood, colour = "Type your PIN, then Enter", "calm", "37"
+        clear = True
+        while True:
+            if refresh_wanted:
+                refresh_wanted, clear = False, True
+                repaint(fd)
+            screen.draw(mood, message, len(pin), colour, clear)
+            clear = False
+            if not select.select([fd], [], [], 1.0)[0]:
+                continue                                   # nothing typed: redraw (clock, and a lost picture)
+            clear = True
+            ch = os.read(fd, 16).decode(errors="ignore")
+            for c in ch:
+                if c.isdigit() and len(pin) < 12:
+                    pin += c
+                    mood, colour = "calm", "37"
+                elif c in ("\x7f", "\x08") and pin:
+                    pin = pin[:-1]
+                elif c == "\x1b" or c == "\x15":           # Esc / Ctrl+U: start again
+                    pin = ""
+                elif c in ("\r", "\n") and pin:
+                    if check_pin(pin):
+                        screen.draw("happy", "Welcome back!", 0, "92")
+                        time.sleep(0.6)
+                        return 0
+                    fails += 1
+                    pin, mood, colour = "", "sad", "91"
+                    message = "That's not it. Try again."
+                    if fails % 5 == 0:
+                        for left in range(30, 0, -1):
+                            screen.draw("sleepy", f"Too many tries. Wait {left} s.", 0, "93")
+                            time.sleep(1)
+                        termios.tcflush(fd, termios.TCIFLUSH)
+                        message, mood, colour = "Type your PIN, then Enter", "calm", "37"
+    finally:
+        try:
+            fcntl.ioctl(fd, VT_UNLOCKSWITCH)
+            os.write(fd, b"\x1b[0m\x1b[2J\x1b[?25h")
+            termios.tcsetattr(fd, termios.TCSANOW, saved)
+            switch_to(fd, HOME_VT)
+        finally:
+            os.close(fd)
+            try:
+                os.remove(PID_FILE)
+            except OSError:
+                pass
+
+
+def stop(*_):
+    raise SystemExit(0)                 # `systemctl stop ghost-lock` (root only): unlock cleanly
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        print("ghost-lock must run as root (sudo ghost-lock ...)"); return 1
+    arg = argv[1] if len(argv) > 1 else ""
+    if arg == "--set-pin":
+        pin = sys.stdin.readline().strip()
+        if not (pin.isdigit() and 4 <= len(pin) <= 12):
+            print("A PIN must be 4 to 12 digits."); return 1
+        store_pin(pin); print("PIN set. The lock appears at start-up and when the lid is opened."); return 0
+    if arg == "--remove":
+        if pin_set():
+            os.remove(PIN_FILE)
+        print("Lock turned off."); return 0
+    if arg == "--status":
+        print("on" if pin_set() else "off"); return 0
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGUSR1, want_refresh)
+    return lock()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

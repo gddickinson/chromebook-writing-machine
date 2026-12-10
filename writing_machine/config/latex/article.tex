@@ -1,0 +1,37 @@
+% Scientific article. Build: menu -> LaTeX editor (F5), or: latexmk -pdf article.tex
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{fontspec}                 % compile with XeLaTeX or LuaLaTeX (latexmk -pdfxe)
+\setmainfont{EB Garamond}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}                  % \SI{100}{\hertz}, \num{1e-6}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[style=authoryear,backend=biber]{biblatex}
+\addbibresource{references.bib}       % ~/writing/references.bib
+\usepackage[hidelinks]{hyperref}
+
+\title{Title}
+\author{Your Name}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+One paragraph summary.
+\end{abstract}
+
+\section{Introduction}
+Piezo1 channels open in response to membrane stretch \parencite{example}.
+
+\section{Methods}
+Cells were imaged at \SI{100}{\hertz}. The fluorescence change is
+\begin{equation}
+  \frac{\Delta F}{F_0} = \frac{F - F_0}{F_0}.
+\end{equation}
+
+\section{Results}
+
+\printbibliography
+\end{document}

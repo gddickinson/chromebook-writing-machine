@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""ghost-today [card|word|line]: the ghost's daily card. The same all day, new each morning; works offline.
+
+  card  (default) word of the day with its meaning, the sky tonight (sun, moon, planets: ~/.local/lib/ghost_sky,
+        for the last known place), "on this day" from offline Wikipedia, a writing prompt and a short quote (fortune)
+  word  just the word of the day
+  line  one short line for the menu header
+Cached in ~/.cache/ghost-today/DATE.txt. Prompts: ~/.local/share/ghost-today/prompts.txt (one per line, editable).
+"""
+import datetime as dt, html, json, random, re, subprocess, sys, textwrap, urllib.request
+from pathlib import Path
+
+HOME = Path.home()
+CACHE = HOME / ".cache/ghost-today"
+PROMPTS = HOME / ".local/share/ghost-today/prompts.txt"
+WORDS = Path("/usr/share/dict/words")
+sys.path.insert(0, str(HOME / ".local/lib/wiki_reader"))
+import kiwix                                     # noqa: E402  (finds the text Wikipedia book on the card)
+AVOID = re.compile(r"genital|sexual|sex\b|obscen|vulgar|offensive|disparag|slur|penis|vagin|anus|excret|feces|"
+                   r"urin|copulat|erotic|derogatory|ethnic", re.I)
+TODAY = dt.date.today()
+RNG = random.Random(TODAY.toordinal())          # same choices all day
+
+
+def run(cmd, timeout=10):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def word_of_the_day():
+    """A less common word (7-12 letters) that WordNet can define: (word, part of speech, meaning)."""
+    words = [w.strip() for w in WORDS.read_text(errors="ignore").splitlines()
+             if re.fullmatch(r"[a-z]{7,12}", w.strip()) and not re.search(r"(ing|ed|es|s|er|est)$", w.strip())] \
+        if WORDS.exists() else []
+    for _ in range(40):
+        if not words:
+            break
+        w = RNG.choice(words)
+        out = run(["dict", "-d", "wn", w])
+        m = re.search(r"^\s+(n|v|adj|adv)\s+(?:1:\s*)?(.+?)(?=\n\s+(?:\d+:|n |v |adj |adv )|\n\n|\Z)", out, re.S | re.M)
+        if m:
+            meaning = " ".join(m.group(2).split())
+            meaning = re.sub(r"\s*\[syn:.*", "", meaning)
+            meaning = re.sub(r';\s*"[^"]*".*$', "", meaning)          # drop WordNet's example phrases
+            if AVOID.search(meaning) or AVOID.search(w) or len(meaning) > 200:
+                continue
+            return w, {"n": "noun", "v": "verb", "adj": "adjective", "adv": "adverb"}[m.group(1)], meaning
+    return "serendipity", "noun", "good luck in making unexpected and fortunate discoveries"
+
+
+def on_this_day():
+    """Up to three events from Wikipedia's page for today's date (offline), oldest first."""
+    book = kiwix.book()
+    if not book:
+        return []
+    title = TODAY.strftime("%B_") + str(TODAY.day)
+    run([str(HOME / ".local/bin/kiwix-start")], timeout=30)      # the server only runs on demand
+    try:
+        page = urllib.request.urlopen(kiwix.article_url(book, title), timeout=8).read().decode()
+    except OSError:
+        return []
+    m = re.search(r'id="Events".*?</h2>(.*?)<h2', page, re.S)
+    if not m:
+        return []
+    items = []
+    for li in re.findall(r"<li>(.*?)</li>", m.group(1), re.S):
+        text = html.unescape(re.sub(r"<[^>]+>", "", li))
+        text = re.sub(r"\[\d+\]", "", " ".join(text.split()))
+        if re.match(r"^\d{2,4}\s*(BC|AD)?\s*–", text) and len(text) < 220:
+            items.append(text)
+    picks = RNG.sample(items, min(3, len(items)))
+    return sorted(picks, key=lambda t: int(re.match(r"\d+", t).group()))
+
+
+def prompt():
+    lines = [l.strip() for l in PROMPTS.read_text().splitlines() if l.strip() and not l.startswith("#")] \
+        if PROMPTS.exists() else ["Write about a door you have never opened."]
+    return RNG.choice(lines)
+
+
+def quote():
+    out = run(["/usr/games/fortune", "-s", "-n", "160"]).strip()
+    return " ".join(out.split()) if out else ""
+
+
+def build():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    path = CACHE / f"{TODAY.isoformat()}.json"
+    if path.exists():
+        data = json.loads(path.read_text())
+        if data.get("history"):
+            return data
+    word, pos, meaning = word_of_the_day()
+    data = {"word": word, "pos": pos, "meaning": meaning, "history": on_this_day(),
+            "prompt": prompt(), "quote": quote()}
+    path.write_text(json.dumps(data))
+    for old in CACHE.glob("*.json"):                     # keep a fortnight
+        if old.stem < (TODAY - dt.timedelta(days=14)).isoformat():
+            old.unlink()
+    return data
+
+
+def sky_lines():
+    """Sunrise, sunset, the Moon and the planets for today, from the sky app's code (offline). Never fails the card."""
+    try:
+        sys.path.insert(0, str(HOME / ".local/lib/ghost_sky"))
+        import events, place                              # noqa: E402
+        p = place.last_place()
+        lines = events.tonight(dt.datetime.now().astimezone(), p["lat"], p["lon"])
+        where = p.get("place") or ""
+        return [textwrap.fill(l, 84, initial_indent="  ", subsequent_indent="    ") for l in lines], where
+    except Exception:                                    # noqa: BLE001  (old data, no numpy...: just leave it out)
+        return [], ""
+
+
+def card(d):
+    out = [TODAY.strftime("%A %-d %B %Y"), "",
+           f"WORD OF THE DAY   {d['word']}  ({d['pos']})", f"  {d['meaning']}", ""]
+    sky, where = sky_lines()
+    if sky:
+        out += [f"SKY TONIGHT{'   (' + where + ')' if where else ''}"] + sky + ["  More: Play > Sky tonight", ""]
+    if d["history"]:
+        out.append("ON THIS DAY")
+        out += [f"  {h}" for h in d["history"]]
+        out.append("")
+    else:
+        why = "Wikipedia didn't answer; it will try again next time" if kiwix.book() else "needs the Wikipedia memory card"
+        out += ["ON THIS DAY", f"  ({why})", ""]
+    out += ["WRITING PROMPT", f"  {d['prompt']}", ""]
+    if d["quote"]:
+        out += ["THE GHOST'S QUOTE", f"  {d['quote']}"]
+    return "\n".join(out)
+
+
+def main(argv):
+    mode = argv[1] if len(argv) > 1 else "card"
+    d = build()
+    if mode == "word":
+        print(d["word"])
+    elif mode == "line":
+        print(f"Word of the day: {d['word']}")
+    else:
+        print(card(d))
+
+
+if __name__ == "__main__":
+    main(sys.argv)

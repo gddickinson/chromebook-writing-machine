@@ -1,0 +1,23 @@
+#!/bin/bash
+# remote: open a full terminal session on another machine (tmux there if available).
+# Uses ~/.ssh/id_remote, a key YOU create with a passphrase (so a lost Chromebook cannot get in).
+K=~/.ssh/id_remote
+if [ ! -f $K ]; then
+  echo "No remote-login key yet. Create one now (choose a passphrase you will remember):"
+  ssh-keygen -t ed25519 -C "chromebook-remote" -f $K || exit 1
+  echo; echo "Done. Ask Claude to add it to the Mac mini (and laptop), then come back here."
+  read -rsn1 -p "Press any key."; exit 0
+fi
+host=$(whiptail --title "Remote login" --menu "Connect to" 12 60 3 \
+  mini "Mac mini (macmini.lan)" laptop "MacBook (needs Remote Login on)" 3>&1 1>&2 2>&3) || exit 0
+case $host in mini) h=george@macmini.lan ;; laptop) h=george@georges-mbp.lan ;; esac
+ssh-add -l >/dev/null 2>&1 || { eval "$(ssh-agent -s)" >/dev/null; ssh-add $K; }
+clear
+if [ $host = mini ]; then
+  # mosh survives Wi-Fi drops and sleep; fall back to plain ssh if it cannot connect
+  mosh --ssh="ssh -i $K -o IdentitiesOnly=yes" --server=/opt/homebrew/bin/mosh-server "$h" \
+    || { echo "mosh failed, using ssh"; ssh -t -i $K -o IdentitiesOnly=yes "$h"; }
+else
+  ssh -t -i $K -o IdentitiesOnly=yes "$h"
+fi
+read -rsn1 -p "Disconnected. Press any key."

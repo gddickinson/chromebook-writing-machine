@@ -1,0 +1,17 @@
+#!/bin/bash
+# wiki-download FILE.zim : fetch a Kiwix file to /media/library/wikipedia, resuming until complete,
+# then verify its SHA-256 from download.kiwix.org. Status in ~/logs/wiki-download.log.
+set -u
+F=$1; D=/media/library/wikipedia; URL=https://download.kiwix.org/zim/wikipedia/$F; LOG=~/logs/wiki-download.log
+mkdir -p $D; cd $D || exit 1
+echo "$(date -Is) start $F" >> $LOG
+until wget -q -c --tries=0 --retry-connrefused --waitretry=30 --read-timeout=60 -O "$F.part" "$URL"; do
+  echo "$(date -Is) interrupted at $(du -h "$F.part" | cut -f1), retrying" >> $LOG; sleep 30
+done
+want=$(wget -qO- "$URL.sha256" | awk '{print $1}')
+have=$(sha256sum "$F.part" | awk '{print $1}')
+if [ -n "$want" ] && [ "$want" = "$have" ]; then
+  mv "$F.part" "$F"; echo "$(date -Is) done, checksum OK" >> $LOG
+else
+  echo "$(date -Is) CHECKSUM MISMATCH want=$want have=$have (file kept as $F.part)" >> $LOG; exit 1
+fi

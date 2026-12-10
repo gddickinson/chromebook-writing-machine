@@ -1,0 +1,22 @@
+#!/bin/bash
+# radio: internet radio in the background (keeps playing while you write; volume keys work).
+#   radio list | radio play NAME | radio stop | radio now
+# Stations: ~/.config/radio/stations ("Name|URL", MP3 streams). Plays with mpg123 in the user unit "radio",
+# restarted automatically if the stream drops. The current song title comes from the stream (ICY metadata).
+ST=~/.config/radio/stations; LOG=~/.cache/radio.log; NOW=~/.cache/radio-station
+case ${1:-} in
+  list) grep -v '^#' "$ST" | cut -d'|' -f1 ;;
+  play)
+    url=$(grep -v '^#' "$ST" | awk -F'|' -v n="$2" '$1 == n {print $2; exit}')
+    [ -z "$url" ] && { echo "No station called '$2'"; exit 1; }
+    systemctl --user stop radio 2>/dev/null; systemctl --user reset-failed radio 2>/dev/null
+    echo "$2" > "$NOW"; : > "$LOG"
+    systemd-run --user --unit=radio --quiet -p Restart=on-failure -p RestartSec=5 \
+      sh -c "exec mpg123 -o alsa --long-tag '$url' >>'$LOG' 2>&1" ;;
+  stop) systemctl --user stop radio 2>/dev/null; rm -f "$NOW" ;;
+  now)
+    systemctl --user is-active -q radio || { rm -f "$NOW"; exit 1; }
+    title=$(grep -ao "StreamTitle='[^']*" "$LOG" 2>/dev/null | tail -1 | cut -d"'" -f2)
+    echo "$(cat "$NOW" 2>/dev/null)${title:+: $title}" ;;
+  *) sed -n 2,5p "$0" ;;
+esac

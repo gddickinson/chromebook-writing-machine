@@ -1,0 +1,6 @@
+#!/bin/bash
+# Word processor: LibreOffice Writer full screen, Word (.docx) by default.
+mkdir -p ~/writing; cd ~/writing
+export DICPATH=$HOME/.local/share/hunspell SAL_USE_VCLPLUGIN=gtk3 GTK_THEME=Adwaita:dark
+cage -s -- soffice --writer --nologo "$@" 2>>~/logs/libreoffice.log
+~/.local/bin/writing-backup

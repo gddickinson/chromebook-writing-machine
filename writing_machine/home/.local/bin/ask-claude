@@ -1,0 +1,16 @@
+#!/bin/bash
+# ask-claude: Claude Code full screen, in its own tmux session "claude" (kept between visits).
+# Claude asks before changing files or running commands (its default permission mode).
+if [ ! -x ~/.local/bin/claude ]; then
+  whiptail --title "Claude" --msgbox "Claude Code is not installed yet.
+
+Choose Connect > Terminal and type:
+
+  curl -fsSL https://claude.ai/install.sh | bash
+  claude
+
+then sign in with the link it shows (open it on your phone or Mac)." 16 64
+  exit 0
+fi
+cd ~
+cage -s -- foot tmux new-session -A -s claude ~/.local/bin/claude 2>>~/logs/claude.log

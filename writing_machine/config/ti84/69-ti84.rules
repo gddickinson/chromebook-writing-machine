@@ -1,0 +1,2 @@
+# TI-84 Plus (direct USB, DUSB): let george (plugdev) open it without root. Used by ~/.local/lib/ti84link.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0451", ATTR{idProduct}=="e003", MODE="0660", GROUP="plugdev", TAG+="uaccess"

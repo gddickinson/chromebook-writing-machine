@@ -1,0 +1,17 @@
+#!/bin/bash
+# test-menu: drive a hidden copy of the writing menu (or any terminal program) in tmux, never on tty1.
+#   test-menu start [CMD]     start CMD (default: writer-menu) in hidden tmux session "mtest" (110x32)
+#   test-menu keys WAIT KEYS  send tmux keys (e.g. d Enter, Escape, C-q), wait WAIT s, print the screen
+#   test-menu show            print the screen
+#   test-menu stop
+# whiptail: a letter only moves the highlight (letters ignore case); Enter opens the item.
+# Don't open graphical entries from here (they start cage); test those with `offscreen`.
+case ${1:-} in
+  start) tmux kill-session -t mtest 2>/dev/null
+         tmux new-session -d -s mtest -x 110 -y 32 "bash -lc '${2:-writer-menu}'"; sleep 3
+         tmux capture-pane -pt mtest | grep -v '^[ │]*$' ;;
+  keys)  w=$2; shift 2; tmux send-keys -t mtest "$@"; sleep "$w"; tmux capture-pane -pt mtest | grep -av '^[ │]*$' ;;
+  show)  tmux capture-pane -pt mtest | grep -av '^[ │]*$' ;;
+  stop)  tmux kill-session -t mtest ;;
+  *)     sed -n 2,9p "$0" ;;
+esac

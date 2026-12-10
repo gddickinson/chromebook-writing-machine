@@ -1,0 +1,6 @@
+#!/bin/bash
+# Page scanner: hold a page up to the webcam; it is straightened, read (tesseract) and saved as Markdown in
+# ~/writing/scans (backed up). ~/.local/lib/page_scanner. The camera is only on while this runs.
+cd ~
+SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0 cage -s -- python3 ~/.local/lib/page_scanner/main.py 2>>~/logs/scanner.log
+~/.local/bin/writing-backup

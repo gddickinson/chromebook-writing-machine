@@ -1,0 +1,5 @@
+# --- writing machine: open the writing menu on the laptop screen at login ---
+if [ "$(tty)" = /dev/tty1 ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ ! -f ~/.no-autowrite ]; then
+  ~/.local/bin/writer-menu
+fi
+# --- end writing machine ---

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.DS_Store
+# photo from a third-party repair guide (not ours to redistribute)
+c720_write_protect_screw.png
+# never commit keys
+authorized_keys
+id_*
