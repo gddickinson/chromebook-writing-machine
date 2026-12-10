@@ -52,3 +52,7 @@ on the MacBook (claude_test/acer_chromebook/writing_machine). One line each, new
                            the mirror (MCMLXXXIV); numbers sent and read back.
 2026-12-09  ~/.local/share/ti84link/programs CHAOS, MONTEPI, BDAY
                            Chaos game stops by itself (remote keys can't reach a running program); label fixes.
+    2026-12-09  (MacBook)  Ghost Graph (`graph`, Organise > g; ~/.local/lib/ghost_graph, INTERFACE.md): graphing calculator.
+                           Formulas, polar/parametric, shading, sliders, trace, roots/peaks, area, table, data fits
+                           (CSV in ~/writing, TI-84 lists, samples), examples, saves to ~/writing/graphs, To TI-84 (Y1-Y9).
+                           menu-sections.sh: new Organise entry g. docs/software.md updated. No new packages.
