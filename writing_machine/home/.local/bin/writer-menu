@@ -23,7 +23,7 @@ while true; do
     t "Typewriter           WordGrinder: text-only, instant start" \
     d "Dictionary & tools > export, convert, dictionary, stats, goal" \
     r "Read  >              research feeds, web, offline Wikipedia" \
-    o "Organise  >          calendar, to-do, calculator" \
+    o "Organise  >          calendar, calculator, graphs, TI-84" \
     p "Play  >              synth, radio, drawing, world map, sky" \
     c "Connect  >           terminal, Mac mini jobs, robot, remote login" \
     s "System  >            backup, brightness, volume, power" 3>&1 1>&2 2>&3)
