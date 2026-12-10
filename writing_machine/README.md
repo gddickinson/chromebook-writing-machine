@@ -191,3 +191,22 @@ hunspell-{en-gb,en-au,en-ca,en-med,fr,de-de,es} hyphen-{en-us,en-gb,fr,de,es} my
   delivered; going home leaves a prompt (QUIT) or a Pause (ENTER); programs are sent from the home screen; reconnecting
   tries without a USB port reset first and backs off while a program runs (about 70 resets in an afternoon left the
   calculator's USB stuck until it was replugged). Chaos game stops by itself (1200 / 1000 dots); small text fixes.
+
+## Ghost Graph (2026-12-09)
+- **Ghost Graph** (Organise → Graphs, `graph`; ~/.local/lib/ghost_graph, see its INTERFACE.md): a graphing calculator in pygame/cage.
+  - Typed lines: functions, `x = …`, polar, parametric with ranges `{0, 6π}`, points, shaded inequalities, and sliders for any
+    other letter (drag, or ▶ to animate). A safe parser (no eval) compiles each line to numpy and to TI-BASIC.
+  - Touch: drag, pinch zoom, tap to trace (x, y, slope); roots, highest/lowest points, crossings and y-intercepts are found
+    numerically and marked; Area between two taps; Fit / Square / Home; a table of values.
+  - Data: CSV/TSV/TXT tables anywhere in ~/writing, the TI-84's lists L1–L6, or 5 sample data sets; 8 fits (line,
+    quadratic, cubic, exponential, power, log, logistic, Hill dose-response with EC50) with r²; Add to graph.
+  - 16 examples (rose, spirograph, Lissajous, butterfly, Fourier square wave, bell curve, dose-response…). Save graph /
+    Save picture (PNG with a legend, for documents) go to ~/writing/graphs, so they are backed up.
+  - **To TI-84**: y = … lines go to Y1–Y9 and slider values to letters A–Z. Found on the real calculator: function variables
+    are type 3 named "Y₁" (subscript digit); a function sent that way graphs when GRAPH is pressed on the calculator.
+    Pressing GRAPH over USB made the calculator drop off USB until replugged, so the app asks you to press GRAPH.
+  - Speed on the Celeron: 8–10 ms per frame while panning; special points for the square-wave example 270 ms one at a
+    time, 26 ms vectorised. The app redraws only when something changes (twice a second when idle).
+  - Tests: `--screenshot` (18 screens, temporary folder only), in-process touch/pinch/typing, and a hidden cage
+    (`offscreen`) for typing, zoom and Esc. wtype sends `-k plus` as text only, so zoom works on the typed + and −.
+- No new packages (python3-pygame, numpy and python3-usb were already installed).

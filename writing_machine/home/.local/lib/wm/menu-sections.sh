@@ -34,10 +34,11 @@ menu_organise() {
   while c=$(sub "Organise" "" \
       c "Calendar & to-do     calcurse" \
       k "Calculator           touch keys or type; history tape" \
+      g "Graphs               plot formulas and data, fits, send to the TI-84" \
       t "TI-84 Link           your TI-84 on USB: screen, keys, programs, lists" \
       s "Writing stats        daily word counts and streak"); do
     case $c in
-      c) clear; calcurse ;; k) calc ;; t) ti84 ;; s) wordcount update; msg "Writing stats" "$(wordcount report)" ;;
+      c) clear; calcurse ;; k) calc ;; g) graph ;; t) ti84 ;; s) wordcount update; msg "Writing stats" "$(wordcount report)" ;;
     esac
   done
 }

@@ -20,6 +20,8 @@ scripts.
   offline OCR.
 - **Reading:** research feeds (PubMed and bioRxiv searches, journal RSS) in newsboat, a text web browser, and
   **offline Wikipedia** (kiwix) in a custom touch-friendly reader.
+- **Ghost Graph**, a touch graphing calculator: functions, polar and parametric curves, inequalities, sliders,
+  tracing, roots and turning points, areas, tables, data with curve fits, and sending formulas to a TI-84.
 - **Small extras:** a touch calculator, a TI-84 Plus link, a star chart, a world map, a drawing pad, internet
   radio, and **Ghost Synth** (ambient generator, drum machine and microphone modes).
 - **Built for the hardware:** the Chromebook top-row keys are remapped (the Search key always goes back to the
@@ -45,6 +47,23 @@ TI-BASIC editor and a library of ready-made programs, and charts the calculator'
 
 ![TI-84 Link program library](docs/figures/ti84-programs.png)
 ![TI-84 Link lists with a line of best fit](docs/figures/ti84-lists.png)
+
+**Ghost Graph**: type formulas the way you would write them (`y = a(x − h)^2 + k`, `r = 4cos(kθ)`,
+`(cos 3t, sin 2t) {0, 2π}`, `y < 4 − x^2`). Any other letter gets a slider that can animate. Drag to move, pinch
+to zoom, and tap a curve to trace it; roots, highest and lowest points and crossings are found and marked, and
+Area measures between two taps. A gallery has 16 ready-made graphs (roses, spirographs, Lissajous figures, a
+butterfly, Fourier series…), and graphs and pictures save into the backed-up writing folder.
+
+![Ghost Graph examples gallery](docs/figures/graph-examples.png)
+![A spirograph with sliders](docs/figures/graph-sliders.png)
+![Tracing a cubic and measuring the area under it](docs/figures/graph-trace-area.png)
+
+Its **Data** screen plots tables from CSV files, the TI-84's lists or sample data, and fits a straight line,
+polynomial, exponential, power, log, logistic or Hill (dose-response) curve, with r² and the EC50 or doubling
+time where it applies. **To TI-84** sends the `y = …` lines to the calculator's Y= screen, and slider values to
+its letter variables.
+
+![Fitting a dose-response curve to enzyme data](docs/figures/graph-data-fit.png)
 
 **Calculator**: a big touch keypad with scientific functions, a live answer as you type, and a tape of past
 answers. It uses its own safe parser (no `eval`), and a TI-84 button swaps numbers with the graphing calculator.
@@ -75,6 +94,7 @@ or a drum machine. The drum machine has 7 synthesised kits, 20 patterns, fills, 
 | `ghost_art` | The shared ghost drawing (SVG and pygame), in six moods |
 | `calculator` | Touch scientific calculator with a safe expression parser and a tape |
 | `ghost_synth` | pyo + pygame synthesiser: ambient scenes, drum machine, recorder, tuner and hum-to-notes |
+| `ghost_graph` | Graphing calculator: formulas, sliders, tracing, tables, data fits, TI-84 Y= transfer |
 | `ghost_sky` | Offline planetarium |
 | `ghost_map` | Offline world map with GPS |
 | `page_scanner` | Webcam page finder, straightener and OCR (OpenCV + tesseract) |

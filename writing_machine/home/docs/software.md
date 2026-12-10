@@ -66,6 +66,16 @@ Wayland compositor): one app per cage, with no window manager, so pop-up windows
 - `calcurse`: calendar and to-do. Settings and keys are in ~/.config/calcurse; Esc quits; cancel is Ctrl+Q; autosave is on.
 - `calc`: calculator (~/.local/lib/calculator, pygame; INTERFACE.md). Its tape is kept in ~/.local/share/calculator/history.json.
   Its **TI-84** button sends the answer to a letter (A-Z, θ) on a plugged-in TI-84, or brings the TI-84's numbers here.
+- `graph`: **Ghost Graph** (Organise > Graphs; ~/.local/lib/ghost_graph, INTERFACE.md): a graphing calculator.
+  - Lines: `y = x^2 - 3`, `x = 3`, polar `r = 2sin(3θ)`, parametric `(cos t, sin t) {0, 2π}`, points `(1,2), (2,4)`,
+    shading `y < x^2`. Other letters (a, b, k) get sliders (drag or ▶ to animate).
+  - Touch: drag to move, pinch to zoom, tap a line to trace (x, y, slope); roots, highest/lowest points and crossings
+    are marked; Area shades and measures between two taps. Table of values. Fit, Square, Home.
+  - Data: CSV/TSV/TXT files anywhere in ~/writing, the TI-84's lists, or samples; fits (line, quadratic, cubic,
+    exponential, power, log, logistic, Hill) with r²; Add to graph.
+  - Examples gallery (16); Save graph / Save picture to ~/writing/graphs (backed up). The graph in use is kept in
+    ~/.local/share/ghost_graph/last.json.
+  - To TI-84: sends the y = … lines as Y1-Y9 and slider values as letters; press GRAPH on the calculator.
 - `ti84`: **TI-84 Link** (Organise > TI-84 Link; ~/.local/lib/ti84link, INTERFACE.md): George's TI-84 Plus on USB.
   - Screen & keys: the calculator's screen, live and big, with a touch keypad (2nd, ALPHA) and keyboard typing; Save picture
     to ~/writing/ti84/screens.
@@ -140,5 +150,5 @@ templates and the Plymouth theme.
 
 ## Logs
 ~/logs: one log per app (ghostwriter, libreoffice, texstudio, synth, calc, wiki-reader, term, claude,
-writing-backup, wiki-download, drawpad, world-map, sky, scanner, ti84). Many warnings in them are harmless (xkbcomp keysyms, "jack server is not
+writing-backup, wiki-download, drawpad, world-map, sky, scanner, ti84, graph). Many warnings in them are harmless (xkbcomp keysyms, "jack server is not
 running", AT-SPI, xdg_surface configure).

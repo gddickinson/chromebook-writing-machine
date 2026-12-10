@@ -1,0 +1,4 @@
+#!/bin/bash
+# Ghost Graph, full screen (~/.local/lib/ghost_graph): formulas, sliders, tables, data with fits, examples, TI-84.
+cd ~
+SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0 cage -s -- python3 ~/.local/lib/ghost_graph/main.py 2>>~/logs/graph.log
