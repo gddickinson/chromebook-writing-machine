@@ -28,7 +28,7 @@ scripts.
 
 ## Screenshots
 
-All screenshots come from the apps' own `--screenshot` modes, which use sample places and pretend devices.
+All screenshots come from the apps' own `--screenshot` modes, which use sample places, pretend devices and temporary data.
 
 **Sky tonight**: an offline star chart for any place and time (stars, constellations, Milky Way, planets,
 Moon phase, rise and set times), checked against JPL ephemerides to within a few arcminutes.
@@ -45,6 +45,17 @@ TI-BASIC editor and a library of ready-made programs, and charts the calculator'
 
 ![TI-84 Link program library](docs/figures/ti84-programs.png)
 ![TI-84 Link lists with a line of best fit](docs/figures/ti84-lists.png)
+
+**Calculator**: a big touch keypad with scientific functions, a live answer as you type, and a tape of past
+answers. It uses its own safe parser (no `eval`), and a TI-84 button swaps numbers with the graphing calculator.
+
+![Calculator](docs/figures/calculator.png)
+
+**Ghost Synth**: touch to play notes in a chosen scale and sound (pad, glass, bell, organ), over ambient scenes
+or a drum machine. The drum machine has 7 synthesised kits, 20 patterns, fills, swing and song arrangements.
+
+![Ghost Synth play mode](docs/figures/synth-play.png)
+![Ghost Synth drum machine](docs/figures/synth-drums.png)
 
 ## Repository layout
 
