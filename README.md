@@ -42,6 +42,15 @@ by touch. Location comes from a USB GPS when one is plugged in.
 
 ![World map of the Alps](docs/figures/world-map.png)
 
+Zoomed in past the country scale, the map switches to **OpenStreetMap** vector tiles stored on the memory card: the
+whole world down to towns and roads, and every street, building, park and named place in the US. Street names run
+along the roads. It stays offline, and the Celeron draws a new place in about a second.
+
+![Region view around Kansas City](docs/figures/map-region.png)
+![Chicago at city scale](docs/figures/map-city.png)
+![Midtown Manhattan at street level](docs/figures/map-streets.png)
+![Downtown Honolulu](docs/figures/map-honolulu.png)
+
 **TI-84 Link**: talks to a TI-84 Plus graphing calculator over USB. It mirrors the calculator's screen, has a
 TI-BASIC editor and a library of ready-made programs, and charts the calculator's lists.
 
